@@ -4,6 +4,7 @@ import type {
   CanPreviewOptions,
   DownloadOptions,
   OpenClipboardOptions,
+  OpenGalleryOptions,
   OpenOptions,
   ShareOptions,
   ThumbnailOptions,
@@ -12,13 +13,13 @@ import type {
 let nextId = 0;
 const createId = () => String(++nextId);
 
-const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
+export const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
 
 const cancelled = () =>
   new QuickViewError('E_CANCELLED', 'The download was cancelled.');
 
 /** Resolves to null if `skipWebPages` is set and the link is a web page. */
-async function fetchFile(
+export async function fetchFile(
   options: DownloadOptions,
   skipWebPages: boolean
 ): Promise<string | null> {
@@ -127,6 +128,105 @@ export async function open(options: OpenOptions): Promise<void> {
     subscription?.remove();
     throw toQuickViewError(error);
   }
+}
+
+/**
+ * Opens several files, with swiping between them. Resolves once the first one
+ * is on screen. The others are downloaded when the user gets near them.
+ */
+export async function openGallery(options: OpenGalleryOptions): Promise<void> {
+  const { files, index = 0, downloadOptions, onError } = options;
+  const first = files[index];
+  if (!first) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      `There is no file at index ${index} of ${files.length}.`
+    );
+  }
+
+  const controller = new AbortController();
+  const fetchAt = async (
+    position: number,
+    onProgress?: DownloadOptions['onProgress']
+  ) => {
+    const { uri, fileName } = files[position]!;
+    const localUri = await fetchFile(
+      {
+        ...downloadOptions,
+        uri,
+        fileName,
+        onProgress,
+        signal: controller.signal,
+      },
+      true
+    );
+    if (localUri === null) {
+      throw new QuickViewError('E_UNSUPPORTED', `${uri} is a web page.`);
+    }
+    return localUri;
+  };
+
+  const id = createId();
+  const started = new Set([index]);
+  const load = async (position: number) => {
+    const file = files[position];
+    if (!file || !isRemote(file.uri) || started.has(position)) {
+      return;
+    }
+    started.add(position);
+    try {
+      Native.setGalleryFile(id, position, await fetchAt(position));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        started.delete(position);
+        Native.setGalleryFile(id, position, null);
+        onError?.(toQuickViewError(error), position);
+      }
+    }
+  };
+  const loadAround = (position: number) =>
+    [position, position + 1, position - 1].forEach(load);
+
+  const firstUri = isRemote(first.uri)
+    ? await fetchAt(index, options.onDownloadProgress)
+    : first.uri;
+
+  const subscriptions = [
+    Native.onIndexChange((event) => {
+      if (event.id === id) {
+        loadAround(event.index);
+        options.onIndexChange?.(event.index);
+      }
+    }),
+    Native.onClose((event) => {
+      if (event.id === id) {
+        stop();
+        options.onClose?.();
+      }
+    }),
+  ];
+  const stop = () => {
+    controller.abort();
+    subscriptions.forEach((subscription) => subscription.remove());
+  };
+
+  try {
+    await Native.openGallery(
+      id,
+      files.map((file, position) => ({
+        uri: position === index ? firstUri : file.uri,
+        title: file.title ?? file.fileName,
+        subtitle: file.subtitle,
+        caption: file.caption,
+      })),
+      index,
+      options.sourceRect ?? null
+    );
+  } catch (error) {
+    stop();
+    throw toQuickViewError(error);
+  }
+  loadAround(index);
 }
 
 /** Whether this file type can be previewed inside the app. */

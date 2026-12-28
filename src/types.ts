@@ -1,3 +1,5 @@
+import type { QuickViewError } from './errors';
+
 export type DownloadProgress = {
   bytesWritten: number;
   /** null when the server does not report a size. */
@@ -66,6 +68,31 @@ export type OpenOptions = {
   downloadOptions?: Pick<
     DownloadOptions,
     'headers' | 'timeout' | 'maxSize' | 'cacheFile' | 'signal'
+  >;
+};
+
+export type GalleryFile = Pick<
+  OpenOptions,
+  'uri' | 'fileName' | 'title' | 'subtitle' | 'caption'
+>;
+
+export type OpenGalleryOptions = Pick<
+  OpenOptions,
+  'sourceRect' | 'onClose' | 'onDownloadProgress'
+> & {
+  files: GalleryFile[];
+  /** The file to open first. Default: 0. */
+  index?: number;
+  onIndexChange?: (index: number) => void;
+  /**
+   * Called when a remote file can't be downloaded while the gallery is open.
+   * It is tried again when the user swipes back to it.
+   */
+  onError?: (error: QuickViewError, index: number) => void;
+  /** Used for every remote file, so headers go to all of their servers. */
+  downloadOptions?: Pick<
+    DownloadOptions,
+    'headers' | 'timeout' | 'maxSize' | 'cacheFile'
   >;
 };
 

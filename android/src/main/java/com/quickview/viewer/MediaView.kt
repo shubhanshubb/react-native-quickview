@@ -44,9 +44,11 @@ class MediaView(
   context: Context,
   private val file: File,
   ink: Int,
+  private val autoPlay: Boolean,
   private val onTap: () -> Unit,
   /** Null hides the button. */
   private val onRotate: (() -> Unit)?,
+  private val onReady: () -> Unit,
   private val onError: () -> Unit
 ) : FrameLayout(context), TextureView.SurfaceTextureListener {
   /** Shown by the viewer in its bottom bar. */
@@ -227,7 +229,8 @@ class MediaView(
       rotateButton?.isVisible = player.videoWidth > 0
       options.isVisible = true
       fitPicture()
-      play()
+      if (autoPlay) play() else showFrame()
+      onReady()
     }
     player.setOnVideoSizeChangedListener { _, _, _ -> fitPicture() }
     player.setOnCompletionListener {
@@ -247,6 +250,11 @@ class MediaView(
       // Posted, because the viewer is still being built.
       post { if (!released) { controls.isVisible = false; onError() } }
     }
+  }
+
+  /** A paused player draws nothing until it is told to seek. */
+  private fun showFrame() {
+    if (!player.isPlaying) seekTo(player.currentPosition)
   }
 
   private fun play() {
@@ -446,6 +454,7 @@ class MediaView(
   override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
     if (released) return
     surface = Surface(texture).also(player::setSurface)
+    if (ready) showFrame()
   }
 
   override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit

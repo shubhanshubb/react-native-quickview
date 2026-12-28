@@ -20,6 +20,22 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                 reject:(QuickviewReject)reject 
     NS_SWIFT_NAME(preview(uri:title:sourceRect:onClose:resolve:reject:));
 
+/// Each file is NativeGalleryFile from NativeQuickview.ts.
+- (void)openGalleryWithId:(NSString *)identifier
+                    files:(NSArray<NSDictionary<NSString *, id> *> *)files
+                    index:(NSInteger)index
+               sourceRect:(CGRect)sourceRect
+            onIndexChange:(void (^)(NSInteger index))onIndexChange
+                  onClose:(void (^)(void))onClose
+                  resolve:(QuickviewResolve)resolve
+                   reject:(QuickviewReject)reject
+    NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:onIndexChange:onClose:resolve:reject:));
+
+/// A nil `uri` means the file can't be shown.
+- (void)setGalleryFileWithId:(NSString *)identifier
+                       index:(NSInteger)index
+                         uri:(nullable NSString *)uri NS_SWIFT_NAME(setGalleryFile(id:index:uri:));
+
 /// Shows an http(s) page in the system's in-app browser.
 - (void)openWebPageWithUrl:(NSString *)url
                    onClose:(void (^)(void))onClose
@@ -70,6 +86,17 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                       reject:(QuickviewReject)reject NS_SWIFT_NAME(cacheSize(resolve:reject:));
 
 - (void)invalidate;
+
+@end
+
+/// What QuickviewEmbedView.mm calls and QuickviewEmbedImpl.swift implements.
+@protocol QuickviewEmbedInterface <NSObject>
+
+@property (nonatomic, copy, nullable) void (^onLoad)(void);
+@property (nonatomic, copy, nullable) void (^onError)(NSString *code, NSString *message);
+
+/// Nil shows nothing.
+- (void)showWithUri:(nullable NSString *)uri NS_SWIFT_NAME(show(uri:));
 
 @end
 

@@ -16,6 +16,8 @@ function createEmitter() {
 
 export default {
   preview: jest.fn(),
+  openGallery: jest.fn(),
+  setGalleryFile: jest.fn(),
   openWebPage: jest.fn(),
   canPreview: jest.fn(),
   download: jest.fn(),
@@ -27,5 +29,6 @@ export default {
   readClipboard: jest.fn(),
   getThumbnail: jest.fn(),
   onDownloadProgress: createEmitter(),
+  onIndexChange: createEmitter(),
   onClose: createEmitter(),
 };

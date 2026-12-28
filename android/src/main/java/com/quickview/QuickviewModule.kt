@@ -1,10 +1,12 @@
 package com.quickview
 
+import android.app.Activity
 import android.net.Uri
 import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.quickview.viewer.QuickviewActivity
@@ -42,18 +44,12 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     val activity = context.currentActivity ?: throw noActivity()
 
     if (FileTypes.viewerFor(file.extension, Build.VERSION.SDK_INT) != null) {
-      PreviewSession.current = PreviewSession(
+      val session = PreviewSession(
+        id, listOf(previewItem(options, file)), index = 0,
         onShown = { promise.resolve(null) },
-        onClosed = {
-          if (!invalidated) emitOnClose(Arguments.createMap().apply { putString("id", id) })
-        }
+        onClosed = { emitClose(id) }
       )
-      try {
-        activity.startActivity(QuickviewActivity.intent(activity, file, options))
-      } catch (error: RuntimeException) {
-        PreviewSession.current = null
-        throw error
-      }
+      start(session, activity, options.optionalMap("sourceRect"))
       return
     }
 
@@ -74,6 +70,79 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     }
   }
 
+  override fun openGallery(
+    id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, promise: Promise
+  ) {
+    val first = index.toInt()
+    val options = List(files.size()) { files.getMap(it)!! }
+    withFile(options[first].getString("uri")!!, promise) { file ->
+      if (PreviewSession.current != null) {
+        throw QuickviewException(QuickviewException.BUSY, "A preview is already open.")
+      }
+      val activity = context.currentActivity ?: throw noActivity()
+      val session = PreviewSession(
+        id, options.mapIndexed { position, item -> previewItem(item, file.takeIf { position == first }) }, first,
+        onShown = { promise.resolve(null) },
+        onClosed = { emitClose(id) },
+        onIndexChange = {
+          if (!invalidated) {
+            emitOnIndexChange(Arguments.createMap().apply {
+              putString("id", id)
+              putInt("index", it)
+            })
+          }
+        }
+      )
+      options.forEachIndexed { position, item ->
+        val uri = item.getString("uri")!!
+        // JavaScript downloads remote files, and passes them to setGalleryFile.
+        if (position != first && !uri.startsWith("http", ignoreCase = true)) {
+          if (ContentFiles.isContent(uri)) {
+            background.execute { setFile(session, position, uri) }
+          } else {
+            session.setFile(position, runCatching { localFile(uri) }.getOrNull())
+          }
+        }
+      }
+      start(session, activity, sourceRect)
+    }
+  }
+
+  private fun setFile(session: PreviewSession, position: Int, uri: String) {
+    // Copying many large files is pointless once the gallery is closed.
+    if (session.closed) return
+    val file = runCatching { localFile(uri) }.getOrNull()
+    UiThreadUtil.runOnUiThread { session.setFile(position, file) }
+  }
+
+  override fun setGalleryFile(id: String, index: Double, uri: String?) {
+    UiThreadUtil.runOnUiThread {
+      PreviewSession.current?.takeIf { it.id == id }
+        ?.setFile(index.toInt(), uri?.let { runCatching { LocalFiles.existing(it) }.getOrNull() })
+    }
+  }
+
+  private fun previewItem(options: ReadableMap, file: File?) = PreviewItem(
+    title = options.optionalString("title")?.ifEmpty { null },
+    subtitle = options.optionalString("subtitle")?.ifEmpty { null },
+    caption = options.optionalString("caption")?.ifEmpty { null },
+    file = file
+  )
+
+  private fun start(session: PreviewSession, activity: Activity, sourceRect: ReadableMap?) {
+    PreviewSession.current = session
+    try {
+      activity.startActivity(QuickviewActivity.intent(activity, sourceRect))
+    } catch (error: RuntimeException) {
+      PreviewSession.current = null
+      throw error
+    }
+  }
+
+  private fun emitClose(id: String) {
+    if (!invalidated) emitOnClose(Arguments.createMap().apply { putString("id", id) })
+  }
+
   override fun openWebPage(options: ReadableMap, promise: Promise) = onMain(promise) {
     val id = options.getString("id")!!
     val page = Uri.parse(options.getString("url")!!)
@@ -82,9 +151,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     val externalApp = options.getString("externalApp")
     when {
       browser != null -> {
-        WebPages.openInApp(context, activity, page, browser) {
-          if (!invalidated) emitOnClose(Arguments.createMap().apply { putString("id", id) })
-        }
+        WebPages.openInApp(context, activity, page, browser) { emitClose(id) }
         promise.resolve(null)
       }
       externalApp == "never" -> throw QuickviewException(

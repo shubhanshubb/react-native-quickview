@@ -31,12 +31,55 @@ import QuickviewInterface
         throw QuickviewError(.unsupported, "QuickLook can't preview \(file.lastPathComponent)")
       }
       PreviewPresenter.present(
-        file,
-        title: title,
+        [PreviewItem(url: file, title: title)],
         sourceRect: sourceRect,
         from: try Self.topViewController(),
         onPresented: { resolve(nil) },
         onClose: onClose)
+    }
+  }
+
+  public func openGallery(
+    id: String,
+    files: [[String: Any]],
+    index: Int,
+    sourceRect: CGRect,
+    onIndexChange: @escaping (Int) -> Void,
+    onClose: @escaping () -> Void,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      guard files.indices.contains(index) else {
+        throw QuickviewError(.invalidUri, "There is no file at index \(index).")
+      }
+      _ = try LocalFile.existing(files[index]["uri"] as? String ?? "")
+      if PreviewPresenter.isPresenting || WebPagePresenter.isPresenting {
+        throw QuickviewError(.busy, "A preview is already open.")
+      }
+      let items = files.map { file in
+        let uri = file["uri"] as? String ?? ""
+        let isRemote = ["http", "https"].contains(URL(string: uri)?.scheme?.lowercased())
+        return PreviewItem(
+          url: isRemote ? nil : (try? LocalFile.existing(uri)) ?? PreviewItem.unavailable,
+          title: file["title"] as? String)
+      }
+      PreviewPresenter.present(
+        items,
+        id: id,
+        index: index,
+        sourceRect: sourceRect,
+        from: try Self.topViewController(),
+        onIndexChange: onIndexChange,
+        onPresented: { resolve(nil) },
+        onClose: onClose)
+    }
+  }
+
+  public func setGalleryFile(id: String, index: Int, uri: String?) {
+    DispatchQueue.main.async {
+      let file = uri.flatMap { try? LocalFile.existing($0) }
+      PreviewPresenter.setFile(file ?? PreviewItem.unavailable, at: index, id: id)
     }
   }
 
