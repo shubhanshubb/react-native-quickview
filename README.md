@@ -320,7 +320,7 @@ Whether a video or audio file plays also depends on its codecs. Android shows te
 
 ## Background
 
-Research and planning for this library started in June 2026, more than six months before its first release.
+Research and planning for this library started in June 2026, more than six months before its first release. The [changelog](CHANGELOG.md) has the timeline, and the [first plan](docs/original-plan.md) is from July 2026.
 
 ## Tested on
 
