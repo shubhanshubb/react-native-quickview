@@ -1,0 +1,143 @@
+#import "QuickviewModule.h"
+
+#import "QuickviewInterface.h"
+
+// Defined in ios/swift/QuickviewImpl.swift.
+@interface QuickviewImpl : NSObject <QuickviewInterface>
+@end
+
+// React Native's generated module interface is C++, so this file can't be
+// Swift. Keep it to forwarding calls; the logic lives in ios/swift.
+@implementation QuickviewModule {
+  QuickviewImpl *_impl;
+}
+
++ (NSString *)moduleName
+{
+  return @"Quickview";
+}
+
+- (instancetype)init
+{
+  if (self = [super init]) {
+    _impl = [QuickviewImpl new];
+  }
+  return self;
+}
+
+- (void)invalidate
+{
+  [_impl invalidate];
+}
+
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+    (const facebook::react::ObjCTurboModule::InitParams &)params
+{
+  return std::make_shared<facebook::react::NativeQuickviewSpecJSI>(params);
+}
+
+static void (^rejecter(RCTPromiseRejectBlock reject))(NSString *, NSString *)
+{
+  return ^(NSString *code, NSString *message) {
+    reject(code, message, nil);
+  };
+}
+
+static CGRect rectFrom(id<NSObject> value)
+{
+  if (![value isKindOfClass:[NSDictionary class]]) {
+    return CGRectNull;
+  }
+  NSDictionary *rect = (NSDictionary *)value;
+  return CGRectMake(
+      [rect[@"x"] doubleValue], [rect[@"y"] doubleValue], [rect[@"width"] doubleValue], [rect[@"height"] doubleValue]);
+}
+
+- (void)preview:(JS::NativeQuickview::NativePreviewOptions &)options
+        resolve:(RCTPromiseResolveBlock)resolve
+         reject:(RCTPromiseRejectBlock)reject
+{
+  NSString *identifier = options.id_();
+  __weak __typeof(self) weakSelf = self;
+  [_impl previewWithUri:options.uri()
+                  title:options.title()
+             sourceRect:rectFrom(options.sourceRect())
+                onClose:^{
+                  [weakSelf emitOnClose:@{@"id" : identifier}];
+                }
+                resolve:resolve
+                 reject:rejecter(reject)];
+}
+
+- (void)canPreview:(NSString *)uri
+          mimeType:(NSString *)mimeType
+           resolve:(RCTPromiseResolveBlock)resolve
+            reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl canPreviewWithUri:uri mimeType:mimeType resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)download:(JS::NativeQuickview::NativeDownloadOptions &)options
+         resolve:(RCTPromiseResolveBlock)resolve
+          reject:(RCTPromiseRejectBlock)reject
+{
+  NSString *identifier = options.id_();
+  __weak __typeof(self) weakSelf = self;
+  [_impl downloadWithId:identifier
+                    url:options.url()
+               fileName:options.fileName()
+                headers:(NSDictionary *)options.headers()
+                timeout:options.timeout().value_or(0)
+                maxSize:options.maxSize().value_or(0)
+               useCache:options.useCache()
+             onProgress:^(int64_t bytesWritten, int64_t totalBytes) {
+               [weakSelf emitOnDownloadProgress:@{
+                 @"id" : identifier,
+                 @"bytesWritten" : @(bytesWritten),
+                 @"totalBytes" : @(totalBytes),
+               }];
+             }
+                resolve:resolve
+                 reject:rejecter(reject)];
+}
+
+- (void)cancelDownload:(NSString *)identifier
+{
+  [_impl cancelDownloadWithId:identifier];
+}
+
+- (void)share:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl shareWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)hasClipboardContent:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl hasClipboardContentWithResolve:resolve reject:rejecter(reject)];
+}
+
+- (void)readClipboard:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl readClipboardWithResolve:resolve reject:rejecter(reject)];
+}
+
+- (void)getThumbnail:(NSString *)uri
+               width:(double)width
+              height:(double)height
+             resolve:(RCTPromiseResolveBlock)resolve
+              reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl thumbnailWithUri:uri size:CGSizeMake(width, height) resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)getCacheSize:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl cacheSizeWithResolve:resolve reject:rejecter(reject)];
+}
+
+- (void)clearCache:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl clearCacheWithResolve:resolve reject:rejecter(reject)];
+}
+
+@end

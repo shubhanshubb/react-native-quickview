@@ -14,7 +14,10 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/shubhanshubb/react-native-quickview.git", :tag => "v#{s.version}" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift,cpp}"
-  s.public_header_files = "ios/include/*.h"
+  s.public_header_files = "ios/include/*.h", "ios/interface/include/*.h"
+
+  s.frameworks = "QuickLook", "QuickLookThumbnailing", "UIKit", "UniformTypeIdentifiers"
+  s.swift_version = "5.0"
 
   install_modules_dependencies(s)
 end

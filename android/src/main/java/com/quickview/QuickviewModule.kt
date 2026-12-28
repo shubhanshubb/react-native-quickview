@@ -1,0 +1,180 @@
+package com.quickview
+
+import android.net.Uri
+import android.os.Build
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UiThreadUtil
+import com.quickview.viewer.QuickviewActivity
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+class QuickviewModule(private val context: ReactApplicationContext) : NativeQuickviewSpec(context) {
+  private val downloads = Executors.newCachedThreadPool()
+  // One at a time: decoding many large photos at once can exhaust memory.
+  private val background = Executors.newSingleThreadExecutor()
+  private val clipboard = Clipboard(context)
+  private val downloader = Downloader(
+    LocalFiles.cacheRoot(context), context.cacheDir, downloads, LocalFiles::extensionForMime
+  )
+  @Volatile private var invalidated = false
+
+  override fun invalidate() {
+    invalidated = true
+    downloader.cancelAll()
+    downloads.shutdown()
+    background.shutdown()
+    super.invalidate()
+  }
+
+  override fun preview(options: ReadableMap, promise: Promise) = onMain(promise) {
+    val id = options.getString("id")!!
+    val file = LocalFiles.existing(options.getString("uri")!!)
+    if (PreviewSession.current != null) {
+      throw QuickviewException(QuickviewException.BUSY, "A preview is already open.")
+    }
+    val activity = context.currentActivity ?: throw noActivity()
+
+    if (FileTypes.viewerFor(file.extension, Build.VERSION.SDK_INT) != null) {
+      PreviewSession.current = PreviewSession(
+        onShown = { promise.resolve(null) },
+        onClosed = {
+          if (!invalidated) emitOnClose(Arguments.createMap().apply { putString("id", id) })
+        }
+      )
+      try {
+        activity.startActivity(QuickviewActivity.intent(activity, file, options))
+      } catch (error: RuntimeException) {
+        PreviewSession.current = null
+        throw error
+      }
+      return@onMain
+    }
+
+    when (options.getString("externalApp")) {
+      "never" -> throw QuickviewException(
+        QuickviewException.UNSUPPORTED, "${file.name} can't be previewed in the app"
+      )
+      "open" -> {
+        ExternalApps.open(activity, file)
+        promise.resolve(null)
+      }
+      else -> ExternalApps.confirmAndOpen(
+        activity, file,
+        onOpened = { promise.resolve(null) },
+        onError = { promise.reject(it.code, it.message) }
+      )
+    }
+  }
+
+  override fun canPreview(uri: String, mimeType: String?, promise: Promise) {
+    val extension = mimeType?.let(LocalFiles::extensionForMime)
+      ?: DownloadNames.extensionOf(Uri.parse(uri).lastPathSegment ?: "")
+    promise.resolve(FileTypes.viewerFor(extension, Build.VERSION.SDK_INT) != null)
+  }
+
+  override fun download(options: ReadableMap, promise: Promise) {
+    val id = options.getString("id")!!
+    val headers = options.optionalMap("headers")?.toHashMap().orEmpty()
+      .mapNotNull { (name, value) -> (value as? String)?.let { name to it } }.toMap()
+    val request = DownloadRequest(
+      id = id,
+      url = options.getString("url")!!,
+      fileName = options.optionalString("fileName")?.ifEmpty { null },
+      headers = headers,
+      timeout = options.optionalDouble("timeout")?.takeIf { it > 0 },
+      maxSize = options.optionalDouble("maxSize")?.takeIf { it > 0 }?.toLong(),
+      useCache = options.getBoolean("useCache")
+    )
+    downloader.download(
+      request,
+      onProgress = { bytesWritten, totalBytes ->
+        if (!invalidated) {
+          emitOnDownloadProgress(Arguments.createMap().apply {
+            putString("id", id)
+            putDouble("bytesWritten", bytesWritten.toDouble())
+            putDouble("totalBytes", totalBytes.toDouble())
+          })
+        }
+      },
+      onDone = { result ->
+        result.fold({ promise.resolve(Uri.fromFile(it).toString()) }, { reject(promise, it) })
+      }
+    )
+  }
+
+  override fun cancelDownload(id: String) = downloader.cancel(id)
+
+  /** Android doesn't say whether the user picked an app, so this is always true. */
+  override fun share(uri: String, promise: Promise) = onMain(promise) {
+    val file = LocalFiles.existing(uri)
+    ExternalApps.share(context.currentActivity ?: throw noActivity(), file)
+    promise.resolve(true)
+  }
+
+  override fun clearCache(promise: Promise) = inBackground(promise) {
+    val root = LocalFiles.cacheRoot(context)
+    if (root.exists() && !root.deleteRecursively()) {
+      throw QuickviewException(QuickviewException.IO, "Some files could not be deleted.")
+    }
+    promise.resolve(null)
+  }
+
+  override fun getCacheSize(promise: Promise) = inBackground(promise) {
+    val files = LocalFiles.cacheRoot(context).walk().filter { it.isFile }
+    promise.resolve(files.sumOf { it.length() }.toDouble())
+  }
+
+  override fun hasClipboardContent(promise: Promise) = onMain(promise) {
+    promise.resolve(clipboard.hasContent())
+  }
+
+  override fun readClipboard(promise: Promise) = inBackground(promise) {
+    promise.resolve(clipboard.read())
+  }
+
+  override fun getThumbnail(uri: String, width: Double, height: Double, promise: Promise) =
+    inBackground(promise) {
+      val density = context.resources.displayMetrics.density
+      val thumbnail: File = Thumbnails.create(
+        LocalFiles.existing(uri),
+        LocalFiles.cacheRoot(context),
+        (width * density).roundToInt().coerceIn(1, 2048),
+        (height * density).roundToInt().coerceIn(1, 2048)
+      )
+      promise.resolve(Uri.fromFile(thumbnail).toString())
+    }
+
+  private fun onMain(promise: Promise, work: () -> Unit) {
+    UiThreadUtil.runOnUiThread { runCatching(work).onFailure { reject(promise, it) } }
+  }
+
+  private fun inBackground(promise: Promise, work: () -> Unit) = background.execute {
+    runCatching(work).onFailure { reject(promise, it) }
+  }
+
+  private fun reject(promise: Promise, error: Throwable) {
+    val code = (error as? QuickviewException)?.code ?: QuickviewException.IO
+    promise.reject(code, error.message ?: error.javaClass.simpleName, error)
+  }
+
+  private fun noActivity() = QuickviewException(
+    QuickviewException.NO_ACTIVITY, "There is no screen to present from right now."
+  )
+
+  private fun ReadableMap.optionalString(key: String) =
+    if (hasKey(key) && !isNull(key)) getString(key) else null
+
+  private fun ReadableMap.optionalDouble(key: String) =
+    if (hasKey(key) && !isNull(key)) getDouble(key) else null
+
+  private fun ReadableMap.optionalMap(key: String) =
+    if (hasKey(key) && !isNull(key)) getMap(key) else null
+
+  companion object {
+    const val NAME = NativeQuickviewSpec.NAME
+  }
+}

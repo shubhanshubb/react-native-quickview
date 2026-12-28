@@ -1,23 +1,409 @@
-import { View, StyleSheet } from 'react-native';
-import { QuickviewView } from 'react-native-quickview';
+import { useEffect, useState } from 'react';
+import {
+  BackHandler,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import QuickView, {
+  type DownloadProgress,
+  type SourceRect,
+} from 'react-native-quickview';
+import { ChatScreen } from './ChatScreen';
+import { ClipboardCard } from './ClipboardCard';
+import { describeError } from './describeError';
+import { formatBytes } from './formatBytes';
+import { SERVER } from './server';
+import { StorageScreen } from './StorageScreen';
+import { FileTile, type SampleFile } from './FileTile';
+import { Button, ResultText, Row, Section, type Result } from './ui';
+import { useTheme } from './theme';
+
+const FILES: SampleFile[] = [
+  file('report.pdf', 'PDF', 'text', '#D6453D'),
+  file('letter.docx', 'Word', 'text', '#2B6CD4'),
+  file('letter.rtf', 'Rich text', 'text', '#7A5CC7'),
+  file('gradient.png', 'Image', 'image', '#3E8FB0'),
+  file('tone.wav', 'Audio', 'audio', '#D9762B'),
+  file('table.csv', 'Table', 'table', '#2E9A66'),
+  file('data.json', 'JSON', 'code', '#B78A12'),
+  file('clip.mp4', 'Video', 'image', '#7A5CC7'),
+  file('no-extension', 'PDF, no suffix', 'text', '#D6453D'),
+];
+
+const TYPES = [
+  'pdf',
+  'jpg',
+  'docx',
+  'xlsx',
+  'zip',
+  'mp4',
+  'usdz',
+  'mkv',
+  'xyz',
+];
+
+function file(
+  path: string,
+  detail: string,
+  kind: SampleFile['kind'],
+  tint: string
+): SampleFile {
+  return { path, name: path, detail, kind, tint };
+}
+
+const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
 export default function App() {
+  const theme = useTheme();
+  const [opening, setOpening] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, Result | undefined>>(
+    {}
+  );
+  const [types, setTypes] = useState<Record<string, boolean> | null>(null);
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  const [controller, setController] = useState<AbortController | null>(null);
+  const [screen, setScreen] = useState<'home' | 'chat' | 'storage'>('home');
+  const [stored, setStored] = useState(0);
+  const downloading = controller !== null;
+
+  const setResult = (key: string, result?: Result) =>
+    setResults((current) => ({ ...current, [key]: result }));
+
+  /** Runs an action and shows its outcome next to whatever started it. */
+  const run = async (key: string, action: () => Promise<string>) => {
+    setResult(key);
+    try {
+      setResult(key, { ok: true, text: await action() });
+    } catch (error) {
+      setResult(key, describeError(error));
+    }
+  };
+
+  useEffect(() => {
+    if (screen === 'home') {
+      return;
+    }
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        setScreen('home');
+        return true;
+      }
+    );
+    return () => subscription.remove();
+  }, [screen]);
+
+  // Every action here can add or remove files, and each one ends in a result.
+  useEffect(() => {
+    if (screen === 'home') {
+      QuickView.getCacheSize().then(setStored, () => {});
+    }
+  }, [screen, results, opening]);
+
+  const previewClipboard = () =>
+    run('clipboard', async () =>
+      (await QuickView.openClipboard()) ? 'Opened' : 'Nothing to preview'
+    );
+
+  const openFile = async (path: string, sourceRect: SourceRect) => {
+    setOpening(path);
+    setResult('files');
+    try {
+      await QuickView.open({
+        uri: `${SERVER}/${path}`,
+        sourceRect,
+        onClose: () => setResult('files', { ok: true, text: `Closed ${path}` }),
+      });
+    } catch (error) {
+      setResult('files', describeError(error));
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  const downloadLargeFile = async () => {
+    const next = new AbortController();
+    setController(next);
+    setProgress(null);
+    await run('download', async () => {
+      await QuickView.download({
+        uri: `${SERVER}/slow.txt`,
+        cacheFile: false,
+        signal: next.signal,
+        onProgress: setProgress,
+      });
+      return 'Download complete';
+    });
+    setController(null);
+  };
+
+  const checkTypes = () =>
+    run('types', async () => {
+      const answers = await Promise.all(
+        TYPES.map((type) => QuickView.canPreview({ uri: `/file.${type}` }))
+      );
+      setTypes(
+        Object.fromEntries(TYPES.map((type, i) => [type, answers[i] ?? false]))
+      );
+      const count = answers.filter(Boolean).length;
+      return `${count} of ${TYPES.length} can be previewed on this device`;
+    });
+
+  if (screen === 'chat') {
+    return <ChatScreen onBack={() => setScreen('home')} />;
+  }
+  if (screen === 'storage') {
+    return <StorageScreen onBack={() => setScreen('home')} />;
+  }
+
+  const size = formatBytes(stored);
+
   return (
-    <View style={styles.container}>
-      <QuickviewView color="#32a852" style={styles.box} />
+    <View style={styles.flex}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: theme.background }}
+        contentContainerStyle={styles.content}
+      >
+        <StatusBar barStyle="default" />
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: theme.ink }]}
+        >
+          QuickView
+        </Text>
+        <Text style={[styles.subtitle, { color: theme.muted }]}>
+          Tap a file to download it and open the native preview.
+        </Text>
+
+        <View style={[styles.grid, { backgroundColor: theme.card }]}>
+          {FILES.map((item) => (
+            <FileTile
+              key={item.path}
+              file={item}
+              busy={opening === item.path}
+              disabled={opening !== null}
+              onPress={(rect) => openFile(item.path, rect)}
+            />
+          ))}
+          <View style={styles.gridResult}>
+            <ResultText result={results.files} />
+          </View>
+        </View>
+
+        <Section title="In your app">
+          <Row
+            first
+            title="Chat"
+            detail="Thumbnails, uploads and pasted files"
+            action="Open"
+            onPress={() => setScreen('chat')}
+          />
+          <Row
+            title="Clipboard"
+            detail="Preview a copied file, image, text or link"
+            action="Preview"
+            result={results.clipboard}
+            onPress={previewClipboard}
+          />
+        </Section>
+
+        <Section title="Download">
+          <View style={styles.download}>
+            <View style={styles.downloadHeader}>
+              <View style={styles.flex}>
+                <Text style={[styles.downloadTitle, { color: theme.ink }]}>
+                  Large text file
+                </Text>
+                <Text style={[styles.downloadDetail, { color: theme.muted }]}>
+                  {progress?.totalBytes
+                    ? `${megabytes(progress.bytesWritten)} of ${megabytes(progress.totalBytes)} MB`
+                    : '2 MB, sent slowly on purpose'}
+                </Text>
+              </View>
+              {downloading ? (
+                <Button title="Cancel" onPress={() => controller.abort()} />
+              ) : (
+                <Button title="Download" onPress={downloadLargeFile} />
+              )}
+            </View>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{
+                min: 0,
+                max: 100,
+                now: Math.round((progress?.progress ?? 0) * 100),
+              }}
+              style={[styles.track, { backgroundColor: theme.line }]}
+            >
+              <View
+                style={[
+                  styles.fill,
+                  {
+                    backgroundColor: theme.accent,
+                    width: `${(progress?.progress ?? 0) * 100}%`,
+                  },
+                ]}
+              />
+            </View>
+            <ResultText result={results.download} />
+          </View>
+        </Section>
+
+        <Section title="When things go wrong">
+          <Row
+            first
+            title="Missing file"
+            detail="The server answers 404"
+            action="Try"
+            result={results.missing}
+            onPress={() =>
+              run('missing', async () => {
+                await QuickView.open({ uri: `${SERVER}/missing.pdf` });
+                return 'Opened';
+              })
+            }
+          />
+          <Row
+            title="File over the size limit"
+            detail="A 2 MB file with a 1 KB limit"
+            action="Try"
+            result={results.large}
+            onPress={() =>
+              run('large', async () => {
+                await QuickView.download({
+                  uri: `${SERVER}/slow.txt`,
+                  maxSize: 1000,
+                  cacheFile: false,
+                });
+                return 'Downloaded';
+              })
+            }
+          />
+          <Row
+            title="Redirect to another server"
+            detail="Your headers stay with the first server"
+            action="Try"
+            result={results.redirect}
+            onPress={() =>
+              run('redirect', async () => {
+                await QuickView.download({
+                  uri: `${SERVER}/redirect`,
+                  headers: { 'X-Token': 'secret' },
+                  cacheFile: false,
+                });
+                return 'Downloaded. The server log shows no token on the second request.';
+              })
+            }
+          />
+        </Section>
+
+        <Section title="Tools">
+          <Row
+            first
+            title="Share report.pdf"
+            detail="Opens the system share sheet"
+            action="Share"
+            result={results.share}
+            onPress={() =>
+              run('share', async () => {
+                const uri = await QuickView.download({
+                  uri: `${SERVER}/report.pdf`,
+                });
+                return (await QuickView.share({ uri }))
+                  ? 'Shared'
+                  : 'Share sheet dismissed';
+              })
+            }
+          />
+          <Row
+            title="Supported types"
+            detail="Asks the system what it can preview"
+            action="Check"
+            result={results.types}
+            onPress={checkTypes}
+          />
+          {types && (
+            <View style={styles.types}>
+              {TYPES.map((type) => (
+                <Text
+                  key={type}
+                  accessibilityLabel={`${type}: ${types[type] ? 'yes' : 'no'}`}
+                  style={[
+                    styles.type,
+                    {
+                      color: types[type] ? theme.good : theme.muted,
+                      borderColor: types[type] ? theme.good : theme.line,
+                    },
+                    !types[type] && styles.typeOff,
+                  ]}
+                >
+                  {type}
+                </Text>
+              ))}
+            </View>
+          )}
+          <Row
+            title="Storage"
+            detail={`${size.value} ${size.unit} of downloads on this device`}
+            action="Open"
+            onPress={() => setScreen('storage')}
+          />
+        </Section>
+      </ScrollView>
+      <ClipboardCard onPreview={previewClipboard} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  content: {
+    // iOS insets the content itself. Android draws behind the status bar.
+    paddingTop:
+      Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 16 : 16,
+    paddingBottom: 40,
+    paddingHorizontal: 16,
   },
-  box: {
-    width: 60,
-    height: 60,
-    marginVertical: 20,
+  title: { marginLeft: 4, fontSize: 34, fontWeight: '800' },
+  subtitle: { marginTop: 4, marginLeft: 4, fontSize: 16, lineHeight: 22 },
+  grid: {
+    marginTop: 20,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    borderRadius: 16,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
+  gridResult: { width: '100%', minHeight: 36, paddingHorizontal: 8 },
+  flex: { flex: 1 },
+  download: { padding: 16 },
+  downloadHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  downloadTitle: { fontSize: 16, fontWeight: '600' },
+  downloadDetail: {
+    marginTop: 2,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  track: { height: 6, marginTop: 14, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
+  types: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  type: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  typeOff: { textDecorationLine: 'line-through' },
 });

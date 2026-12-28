@@ -14,16 +14,28 @@ let package = Package(
     .package(name: "React-GeneratedCode", path: "../../../ios"),
   ],
   targets: [
+    // SwiftPM can't mix Swift and Objective-C++ in one target.
+    .target(
+      name: "QuickviewInterface",
+      path: "ios/interface"
+    ),
+    .target(
+      name: "QuickviewSwift",
+      dependencies: ["QuickviewInterface"],
+      path: "ios/swift"
+    ),
     .target(
       name: "Quickview",
       dependencies: [
+        "QuickviewInterface",
+        "QuickviewSwift",
         .product(name: "ReactHeaders", package: "ReactNative"),
         .product(name: "ReactNativeHeaders", package: "ReactNative"),
         .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
         .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
       ],
       path: ".",
-      exclude: ["example", "node_modules"].filter {
+      exclude: ["example", "node_modules", "ios/interface", "ios/swift"].filter {
         FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\($0)")
       },
       sources: ["ios"],
@@ -34,5 +46,6 @@ let package = Package(
       ]
     ),
   ],
+  swiftLanguageModes: [.v5],
   cxxLanguageStandard: .cxx20
 )

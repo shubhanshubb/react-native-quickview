@@ -1,0 +1,53 @@
+import {
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useTheme } from './theme';
+
+export function ScreenHeader({
+  title,
+  onBack,
+}: {
+  title: string;
+  onBack: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.header, { backgroundColor: theme.card }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        onPress={onBack}
+        style={({ pressed }) => [styles.side, pressed && styles.pressed]}
+      >
+        <Text style={[styles.back, { color: theme.accent }]}>Back</Text>
+      </Pressable>
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, { color: theme.ink }]}
+      >
+        {title}
+      </Text>
+      <View style={styles.side} />
+    </View>
+  );
+}
+
+const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 60;
+
+const styles = StyleSheet.create({
+  header: {
+    paddingTop: TOP,
+    minHeight: TOP + 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  side: { width: 76, minHeight: 48, paddingLeft: 16, justifyContent: 'center' },
+  back: { fontSize: 16, fontWeight: '600' },
+  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700' },
+  pressed: { opacity: 0.55 },
+});

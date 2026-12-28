@@ -1,2 +1,21 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <activity
+      android:name=".viewer.QuickviewActivity"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+      android:enableOnBackInvokedCallback="true"
+      android:exported="false"
+      android:theme="@style/Quickview.Theme"
+      tools:targetApi="36" />
+    <provider
+      android:name=".QuickviewProvider"
+      android:authorities="${applicationId}.quickview.provider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/quickview_file_paths" />
+    </provider>
+  </application>
 </manifest>

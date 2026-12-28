@@ -1,0 +1,186 @@
+import UIKit
+
+// Under CocoaPods this is all one module.
+#if SWIFT_PACKAGE
+import QuickviewInterface
+#endif
+
+/// Everything the React Native module does. QuickviewModule.mm only forwards
+/// to this class, so no React Native types are needed here.
+@objc(QuickviewImpl) public final class QuickviewImpl: NSObject, QuickviewInterface {
+  private let downloader = Downloader()
+
+  public func invalidate() {
+    downloader.invalidate()
+  }
+
+  public func preview(
+    uri: String,
+    title: String?,
+    sourceRect: CGRect,
+    onClose: @escaping () -> Void,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      let file = try LocalFile.existing(uri)
+      if PreviewPresenter.isPresenting {
+        throw QuickviewError(.busy, "A preview is already open.")
+      }
+      guard PreviewPresenter.canPreview(file) else {
+        throw QuickviewError(.unsupported, "QuickLook can't preview \(file.lastPathComponent)")
+      }
+      PreviewPresenter.present(
+        file,
+        title: title,
+        sourceRect: sourceRect,
+        from: try Self.topViewController(),
+        onPresented: { resolve(nil) },
+        onClose: onClose)
+    }
+  }
+
+  public func canPreview(
+    uri: String,
+    mimeType: String?,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    let fileExtension = LocalFile.fileExtension(forMimeType: mimeType)
+      ?? (LocalFile.url(from: uri) ?? URL(string: uri))?.pathExtension
+      ?? ""
+    onMain(reject) {
+      resolve(!fileExtension.isEmpty && PreviewPresenter.canPreview(fileExtension: fileExtension))
+    }
+  }
+
+  public func download(
+    id: String,
+    url: String,
+    fileName: String?,
+    headers: [String: Any]?,
+    timeout: Double,
+    maxSize: Double,
+    useCache: Bool,
+    onProgress: @escaping (Int64, Int64) -> Void,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    guard let parsedUrl = URL(string: url), parsedUrl.host != nil else {
+      let error = QuickviewError(.invalidUri, "Not a valid URL: \(url)")
+      reject(error.code.rawValue, error.message)
+      return
+    }
+    let request = DownloadRequest(
+      id: id,
+      url: parsedUrl,
+      fileName: fileName?.isEmpty == false ? fileName : nil,
+      headers: (headers ?? [:]).compactMapValues { $0 as? String },
+      timeout: timeout > 0 ? timeout : nil,
+      maxSize: maxSize > 0 ? Int64(exactly: maxSize.rounded(.down)) : nil,
+      useCache: useCache)
+    downloader.download(request, progress: onProgress) { result in
+      switch result {
+      case .success(let file): resolve(file.absoluteString)
+      case .failure(let error): reject(error.code.rawValue, error.message)
+      }
+    }
+  }
+
+  public func cancelDownload(id: String) {
+    downloader.cancel(id: id)
+  }
+
+  public func share(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      let file = try LocalFile.existing(uri)
+      let controller = try Self.topViewController()
+      let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      sheet.completionWithItemsHandler = { _, completed, _, error in
+        if let error {
+          reject(QuickviewError.Code.io.rawValue, error.localizedDescription)
+        } else {
+          resolve(completed)
+        }
+      }
+      // iPad shows this as a popover, which crashes without an anchor.
+      if let popover = sheet.popoverPresentationController, let view = controller.view {
+        popover.sourceView = view
+        popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+        popover.permittedArrowDirections = []
+      }
+      controller.present(sheet, animated: true)
+    }
+  }
+
+  public func hasClipboardContent(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) { resolve(Clipboard.hasContent) }
+  }
+
+  public func readClipboard(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      Clipboard.read { Self.settle($0, resolve, reject) }
+    }
+  }
+
+  public func thumbnail(
+    uri: String,
+    size: CGSize,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      Thumbnails.create(for: try LocalFile.existing(uri), size: size) { result in
+        Self.settle(result.map(\.absoluteString), resolve, reject)
+      }
+    }
+  }
+
+  public func clearCache(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    do {
+      try DownloadCache.clear()
+      resolve(nil)
+    } catch {
+      reject(QuickviewError.Code.io.rawValue, error.localizedDescription)
+    }
+  }
+
+  public func cacheSize(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    resolve(NSNumber(value: DownloadCache.size))
+  }
+
+  private static func settle<Value>(
+    _ result: Result<Value, QuickviewError>, _ resolve: QuickviewResolve, _ reject: QuickviewReject
+  ) {
+    switch result {
+    case .success(let value): resolve(value)
+    case .failure(let error): reject(error.code.rawValue, error.message)
+    }
+  }
+
+  private func onMain(_ reject: @escaping QuickviewReject, _ work: @escaping () throws -> Void) {
+    DispatchQueue.main.async {
+      do {
+        try work()
+      } catch let error as QuickviewError {
+        reject(error.code.rawValue, error.message)
+      } catch {
+        reject(QuickviewError.Code.io.rawValue, error.localizedDescription)
+      }
+    }
+  }
+
+  private static func topViewController() throws -> UIViewController {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+    while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+      top = presented
+    }
+    // UIKit silently ignores a present() while another one is being dismissed.
+    guard let top, top.viewIfLoaded?.window != nil, top.presentedViewController == nil else {
+      throw QuickviewError(.noViewController, "There is no screen to present from right now.")
+    }
+    return top
+  }
+}

@@ -1,0 +1,3 @@
+QuickView sample text file.
+
+Second line, with accents: é ü ñ and 日本語.

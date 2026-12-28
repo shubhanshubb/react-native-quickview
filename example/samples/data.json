@@ -1,0 +1,4 @@
+{
+  "name": "QuickView",
+  "formats": ["pdf", "docx", "png"]
+}

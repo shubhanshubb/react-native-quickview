@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="quickview_close">Close</string>
+  <string name="quickview_share">Share</string>
+  <string name="quickview_cancel">Cancel</string>
+  <string name="quickview_play">Play</string>
+  <string name="quickview_pause">Pause</string>
+  <string name="quickview_open">Open</string>
+  <string name="quickview_external_title">Open in another app?</string>
+  <string name="quickview_external_message">%1$s can\'t be previewed here. Your phone can open it in a different app.</string>
+  <string name="quickview_failed">This file can\'t be displayed. It may be damaged.</string>
+  <string name="quickview_password">This PDF is protected with a password.</string>
+  <string name="quickview_truncated">Showing the first %1$s. Share the file to open all of it.</string>
+  <string name="quickview_page">%1$d of %2$d</string>
+</resources>

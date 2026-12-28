@@ -1,0 +1,30 @@
+import { jest } from '@jest/globals';
+
+type Handler = (event: unknown) => void;
+
+function createEmitter() {
+  const handlers = new Set<Handler>();
+  const subscribe = (handler: Handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  };
+  return Object.assign(subscribe, {
+    emit: (event: unknown) => [...handlers].forEach((h) => h(event)),
+    count: () => handlers.size,
+  });
+}
+
+export default {
+  preview: jest.fn(),
+  canPreview: jest.fn(),
+  download: jest.fn(),
+  cancelDownload: jest.fn(),
+  share: jest.fn(),
+  clearCache: jest.fn(),
+  getCacheSize: jest.fn(),
+  hasClipboardContent: jest.fn(),
+  readClipboard: jest.fn(),
+  getThumbnail: jest.fn(),
+  onDownloadProgress: createEmitter(),
+  onClose: createEmitter(),
+};
