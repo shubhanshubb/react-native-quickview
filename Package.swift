@@ -22,7 +22,8 @@ let package = Package(
     .target(
       name: "QuickviewSwift",
       dependencies: ["QuickviewInterface"],
-      path: "ios/swift"
+      path: "ios/swift",
+      resources: [.process("PrivacyInfo.xcprivacy")]
     ),
     .target(
       name: "Quickview",

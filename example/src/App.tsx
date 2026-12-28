@@ -17,7 +17,7 @@ import { ChatScreen } from './ChatScreen';
 import { ClipboardCard } from './ClipboardCard';
 import { describeError } from './describeError';
 import { formatBytes } from './formatBytes';
-import { SERVER } from './server';
+import { HAS_SAMPLE_SERVER, SERVER } from './server';
 import { StorageScreen } from './StorageScreen';
 import { FileTile, type SampleFile } from './FileTile';
 import { Button, ResultText, Row, Section, type Result } from './ui';
@@ -32,7 +32,10 @@ const FILES: SampleFile[] = [
   file('table.csv', 'Table', 'table', '#2E9A66'),
   file('data.json', 'JSON', 'code', '#B78A12'),
   file('clip.mp4', 'Video', 'image', '#7A5CC7'),
-  file('no-extension', 'PDF, no suffix', 'text', '#D6453D'),
+  // GitHub doesn't say what a file without an extension is.
+  HAS_SAMPLE_SERVER
+    ? file('no-extension', 'PDF, no suffix', 'text', '#D6453D')
+    : file('notes.txt', 'Text', 'text', '#5B6B7A'),
 ];
 
 const TYPES = [
@@ -251,95 +254,102 @@ export default function App() {
           </View>
         </Section>
 
-        <Section title="Download">
-          <View style={styles.download}>
-            <View style={styles.downloadHeader}>
-              <View style={styles.flex}>
-                <Text style={[styles.downloadTitle, { color: theme.ink }]}>
-                  Large text file
-                </Text>
-                <Text style={[styles.downloadDetail, { color: theme.muted }]}>
-                  {progress?.totalBytes
-                    ? `${megabytes(progress.bytesWritten)} of ${megabytes(progress.totalBytes)} MB`
-                    : '2 MB, sent slowly on purpose'}
-                </Text>
+        {/* These need answers that only the sample server gives. */}
+        {HAS_SAMPLE_SERVER && (
+          <>
+            <Section title="Download">
+              <View style={styles.download}>
+                <View style={styles.downloadHeader}>
+                  <View style={styles.flex}>
+                    <Text style={[styles.downloadTitle, { color: theme.ink }]}>
+                      Large text file
+                    </Text>
+                    <Text
+                      style={[styles.downloadDetail, { color: theme.muted }]}
+                    >
+                      {progress?.totalBytes
+                        ? `${megabytes(progress.bytesWritten)} of ${megabytes(progress.totalBytes)} MB`
+                        : '2 MB, sent slowly on purpose'}
+                    </Text>
+                  </View>
+                  {downloading ? (
+                    <Button title="Cancel" onPress={() => controller.abort()} />
+                  ) : (
+                    <Button title="Download" onPress={downloadLargeFile} />
+                  )}
+                </View>
+                <View
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{
+                    min: 0,
+                    max: 100,
+                    now: Math.round((progress?.progress ?? 0) * 100),
+                  }}
+                  style={[styles.track, { backgroundColor: theme.line }]}
+                >
+                  <View
+                    style={[
+                      styles.fill,
+                      {
+                        backgroundColor: theme.accent,
+                        width: `${(progress?.progress ?? 0) * 100}%`,
+                      },
+                    ]}
+                  />
+                </View>
+                <ResultText result={results.download} />
               </View>
-              {downloading ? (
-                <Button title="Cancel" onPress={() => controller.abort()} />
-              ) : (
-                <Button title="Download" onPress={downloadLargeFile} />
-              )}
-            </View>
-            <View
-              accessibilityRole="progressbar"
-              accessibilityValue={{
-                min: 0,
-                max: 100,
-                now: Math.round((progress?.progress ?? 0) * 100),
-              }}
-              style={[styles.track, { backgroundColor: theme.line }]}
-            >
-              <View
-                style={[
-                  styles.fill,
-                  {
-                    backgroundColor: theme.accent,
-                    width: `${(progress?.progress ?? 0) * 100}%`,
-                  },
-                ]}
-              />
-            </View>
-            <ResultText result={results.download} />
-          </View>
-        </Section>
+            </Section>
 
-        <Section title="When things go wrong">
-          <Row
-            first
-            title="Missing file"
-            detail="The server answers 404"
-            action="Try"
-            result={results.missing}
-            onPress={() =>
-              run('missing', async () => {
-                await QuickView.open({ uri: `${SERVER}/missing.pdf` });
-                return 'Opened';
-              })
-            }
-          />
-          <Row
-            title="File over the size limit"
-            detail="A 2 MB file with a 1 KB limit"
-            action="Try"
-            result={results.large}
-            onPress={() =>
-              run('large', async () => {
-                await QuickView.download({
-                  uri: `${SERVER}/slow.txt`,
-                  maxSize: 1000,
-                  cacheFile: false,
-                });
-                return 'Downloaded';
-              })
-            }
-          />
-          <Row
-            title="Redirect to another server"
-            detail="Your headers stay with the first server"
-            action="Try"
-            result={results.redirect}
-            onPress={() =>
-              run('redirect', async () => {
-                await QuickView.download({
-                  uri: `${SERVER}/redirect`,
-                  headers: { 'X-Token': 'secret' },
-                  cacheFile: false,
-                });
-                return 'Downloaded. The server log shows no token on the second request.';
-              })
-            }
-          />
-        </Section>
+            <Section title="When things go wrong">
+              <Row
+                first
+                title="Missing file"
+                detail="The server answers 404"
+                action="Try"
+                result={results.missing}
+                onPress={() =>
+                  run('missing', async () => {
+                    await QuickView.open({ uri: `${SERVER}/missing.pdf` });
+                    return 'Opened';
+                  })
+                }
+              />
+              <Row
+                title="File over the size limit"
+                detail="A 2 MB file with a 1 KB limit"
+                action="Try"
+                result={results.large}
+                onPress={() =>
+                  run('large', async () => {
+                    await QuickView.download({
+                      uri: `${SERVER}/slow.txt`,
+                      maxSize: 1000,
+                      cacheFile: false,
+                    });
+                    return 'Downloaded';
+                  })
+                }
+              />
+              <Row
+                title="Redirect to another server"
+                detail="Your headers stay with the first server"
+                action="Try"
+                result={results.redirect}
+                onPress={() =>
+                  run('redirect', async () => {
+                    await QuickView.download({
+                      uri: `${SERVER}/redirect`,
+                      headers: { 'X-Token': 'secret' },
+                      cacheFile: false,
+                    });
+                    return 'Downloaded. The server log shows no token on the second request.';
+                  })
+                }
+              />
+            </Section>
+          </>
+        )}
 
         <Section title="Tools">
           <Row

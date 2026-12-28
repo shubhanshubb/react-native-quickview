@@ -7,22 +7,35 @@ enum Clipboard {
 
   /// Returns a web link as it is. Anything else is copied into our cache and
   /// returned as a file:// URI.
+  ///
+  /// Reads the data directly instead of loading it from the item provider. On a
+  /// real iPhone the provider gave us nothing, without asking for permission.
+  /// A direct read asks, and waits for the answer.
   static func read(
     from pasteboard: UIPasteboard = .general,
     completion: @escaping (Result<String?, QuickviewError>) -> Void
   ) {
-    guard let provider = pasteboard.itemProviders.first else {
+    let types = pasteboard.types
+    guard pasteboard.numberOfItems > 0, !types.isEmpty else {
       completion(.success(nil))
       return
     }
-    if let type = fileType(of: provider) {
-      readFile(provider, type: type, completion: completion)
-    } else if provider.canLoadObject(ofClass: NSString.self) || provider.canLoadObject(ofClass: NSURL.self) {
-      let isText = provider.canLoadObject(ofClass: NSString.self)
-      _ = provider.loadObject(ofClass: isText ? NSString.self : NSURL.self) { object, error in
-        let text = (object as? String) ?? (object as? URL)?.absoluteString
-        completion(result { try save(text, error: error) })
+    if let type = fileType(in: types) {
+      let suggestedName = pasteboard.itemProviders.first?.suggestedName
+      guard let data = pasteboard.data(forPasteboardType: type) else {
+        completion(.failure(refused()))
+        return
       }
+      // Photos and videos can be large, so don't write them on the main thread.
+      DispatchQueue.global(qos: .userInitiated).async {
+        completion(result { try save(data, type: type, suggestedName: suggestedName) })
+      }
+    } else if pasteboard.hasStrings || pasteboard.hasURLs {
+      guard let text = pasteboard.string ?? pasteboard.url?.absoluteString else {
+        completion(.failure(refused()))
+        return
+      }
+      completion(result { try save(text) })
     } else {
       completion(.success(nil))
     }
@@ -34,8 +47,7 @@ enum Clipboard {
   ]
 
   /// The type to save as a file, or nil if this is ordinary copied text or a link.
-  private static func fileType(of provider: NSItemProvider) -> String? {
-    let identifiers = provider.registeredTypeIdentifiers
+  private static func fileType(in identifiers: [String]) -> String? {
     let media = identifiers.first { identifier in
       guard let type = UTType(identifier) else { return false }
       return type.conforms(to: .image) || type.conforms(to: .pdf) || type.conforms(to: .audiovisualContent)
@@ -51,39 +63,18 @@ enum Clipboard {
     }
   }
 
-  private static func readFile(
-    _ provider: NSItemProvider,
-    type: String,
-    completion: @escaping (Result<String?, QuickviewError>) -> Void
-  ) {
-    let suggestedName = provider.suggestedName
-    _ = provider.loadFileRepresentation(forTypeIdentifier: type) { file, error in
-      // The file is deleted as soon as this returns.
-      completion(result {
-        guard let file else {
-          throw refused(error)
-        }
-        let copy = try DownloadCache.newDirectory(prefix: "clipboard")
-          .appendingPathComponent(name(for: file, suggested: suggestedName))
-        try FileManager.default.copyItem(at: file, to: copy)
-        return copy.absoluteString
-      })
+  private static func save(_ data: Data, type: String, suggestedName: String?) throws -> String {
+    let name = (suggestedName ?? "").split(separator: "/").last.map(String.init) ?? "Pasted file"
+    var file = try DownloadCache.newDirectory(prefix: "clipboard").appendingPathComponent(name)
+    if let type = UTType(type), let fileExtension = type.preferredFilenameExtension,
+      UTType(filenameExtension: file.pathExtension) != type {
+      file.appendPathExtension(fileExtension)
     }
+    try data.write(to: file, options: .atomic)
+    return file.absoluteString
   }
 
-  /// Without a suggested name, the temporary file is named after a hash.
-  private static func name(for file: URL, suggested: String?) -> String {
-    let name = (suggested ?? "").split(separator: "/").last.map(String.init) ?? "Pasted file"
-    let fileExtension = file.pathExtension
-    if fileExtension.isEmpty || name.lowercased().hasSuffix(".\(fileExtension.lowercased())") {
-      return name
-    }
-    return "\(name).\(fileExtension)"
-  }
-
-  private static func save(_ text: String?, error: Error?) throws -> String? {
-    if let error { throw refused(error) }
-    guard let text else { return nil }
+  private static func save(_ text: String) throws -> String? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.isEmpty { return nil }
     if trimmed.range(of: "^https?://\\S+$", options: [.regularExpression, .caseInsensitive]) != nil {
@@ -94,10 +85,9 @@ enum Clipboard {
     return file.absoluteString
   }
 
-  /// The system's own message doesn't mention that the user may have said no.
-  private static func refused(_ error: Error?) -> QuickviewError {
-    let reason = error.map { " (\($0.localizedDescription))" } ?? ""
-    return QuickviewError(.io, "Could not read the clipboard. The user may not have allowed it.\(reason)")
+  /// iOS doesn't say why it gives us nothing.
+  private static func refused() -> QuickviewError {
+    QuickviewError(.io, "Could not read the clipboard. The user may not have allowed it.")
   }
 
   private static func result(_ work: () throws -> String?) -> Result<String?, QuickviewError> {

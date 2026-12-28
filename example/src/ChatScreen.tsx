@@ -45,6 +45,8 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [result, setResult] = useState<Result>();
+  /** Pasted, but not sent yet. */
+  const [pasted, setPasted] = useState<Message['file']>();
   const nextId = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -100,7 +102,8 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
     return () => clearInterval(timer);
   }, [uploading]);
 
-  const send = (file?: Message['file']) => {
+  const send = () => {
+    const file = pasted;
     const text = draft.trim() || undefined;
     if (!text && !file) {
       return;
@@ -113,6 +116,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       uploaded: file ? 0 : undefined,
     });
     setDraft('');
+    setPasted(undefined);
   };
 
   const paste = () =>
@@ -128,7 +132,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         add({ mine: true, sender: 'You', text: copied, link: copied });
         return;
       }
-      send({ uri, name: nameOf(uri) });
+      setPasted({ uri, name: nameOf(uri) });
     });
 
   const openFile = (message: Message, sourceRect: SourceRect) =>
@@ -197,6 +201,27 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         <ResultText result={result} />
       </ScrollView>
 
+      {pasted && (
+        <View style={[styles.pasted, { backgroundColor: theme.card }]}>
+          <Attachment
+            uri={pasted.uri}
+            name={pasted.name}
+            onPress={(sourceRect) =>
+              run(() => QuickView.open({ uri: pasted.uri, sourceRect }))
+            }
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${pasted.name}`}
+            hitSlop={8}
+            onPress={() => setPasted(undefined)}
+            style={styles.remove}
+          >
+            <Text style={styles.removeText}>✕</Text>
+          </Pressable>
+        </View>
+      )}
+
       <View style={[styles.composer, { backgroundColor: theme.card }]}>
         <Pressable
           accessibilityRole="button"
@@ -216,7 +241,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
             { color: theme.ink, backgroundColor: theme.background },
           ]}
         />
-        <Button title="Send" onPress={() => send()} />
+        <Button title="Send" onPress={send} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -248,6 +273,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  pasted: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 12 },
+  // Sits over the corner of the thumbnail.
+  remove: {
+    width: 28,
+    height: 28,
+    marginLeft: -36,
+    marginTop: 8,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+  },
+  removeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   paste: { minHeight: 44, paddingLeft: 16, justifyContent: 'center' },
   pasteText: { fontSize: 15, fontWeight: '600' },
   input: {

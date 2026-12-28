@@ -12,15 +12,145 @@ Native file previews for React Native: QuickLook on iOS, in-app viewers on Andro
 - Made for chat apps too: thumbnails, sender and caption, and previews of pasted files.
 - No JavaScript renderers and no third-party JavaScript dependencies.
 
-## Installation
+## Setup
+
+### Install with an AI assistant
+
+Paste this into any AI coding tool that can edit your project:
+
+```text
+Set up react-native-quickview in this React Native app. It previews files with
+QuickLook on iOS and in-app viewers on Android.
+Docs: https://github.com/shubhanshubb/react-native-quickview#readme
+
+1. Check that the app uses React Native 0.80 or later with the New
+   Architecture, iOS 15.1 or later, Android minSdkVersion 24 or later and
+   compileSdkVersion 36 or later. If it doesn't, stop and tell me what needs
+   to change. Don't upgrade anything yourself.
+2. Install react-native-quickview with the package manager this project already
+   uses (check the lockfile).
+3. iOS dependencies: if the app uses CocoaPods (ios/Podfile.lock exists), run
+   `pod install` in ios/. If it uses Swift Package Manager
+   (ios/<App>.xcodeproj/.spm-injected.json exists), run
+   `npx react-native spm update`. Don't switch from one to the other.
+4. If NSPhotoLibraryAddUsageDescription is missing from ios/<App>/Info.plist,
+   add it with a short text saying the app saves photos and videos the user
+   chooses. Keep it if it is already there.
+5. Android needs no manifest or Gradle changes. Don't add permissions.
+6. Find where the app opens or shows files, and show me where you would use:
+   - QuickView.open({ uri, onClose }) to preview a file or link
+   - <QuickViewThumbnail uri thumbnail onClose onError /> for videos
+   Wait for my approval before changing existing screens. Catch errors:
+   open() rejects with a QuickViewError that has a `code`.
+7. Run the type check, then rebuild the app for iOS and Android. Reloading
+   JavaScript is not enough.
+
+Tell me what you changed, and anything you couldn't check.
+```
+
+Or follow the steps below yourself.
+
+### Requirements
+
+|              | Minimum                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| React Native | 0.80, with the New Architecture. Developed and tested with 0.89. It doesn't build with 0.79 or older |
+| iOS          | 15.1. Tested on 27.3                                                                                 |
+| Android      | 7.0 (API 24), with `compileSdkVersion` 36 or later. Tested on Android 16                             |
+
+This is a native module, so it doesn't work in Expo Go. Expo development builds are untested.
+
+### 1. Install
 
 Not on npm yet. Once it is released:
 
 ```sh
 npm install react-native-quickview
+# or
+yarn add react-native-quickview
 ```
 
-Requires the New Architecture. Developed against React Native 0.89. On iOS it supports Swift Package Manager and CocoaPods.
+React Native links it automatically. There is nothing to register in your native code.
+
+### 2. iOS
+
+Run the command for the way your app installs iOS dependencies.
+
+**Swift Package Manager**, the default for new React Native 0.89 apps:
+
+```sh
+npx react-native spm update
+```
+
+**CocoaPods:**
+
+```sh
+cd ios && pod install
+```
+
+Then add this to `ios/<YourApp>/Info.plist`, inside the main `<dict>`. The share sheet's "Save Image" needs it:
+
+```xml
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>Saves the photos and videos you choose to your library.</string>
+```
+
+### 3. Android
+
+Nothing to add. The library brings its own viewer screen, file provider and internet permission.
+
+### 4. Rebuild the app
+
+Reloading JavaScript isn't enough after adding a native module:
+
+```sh
+npx react-native run-ios
+npx react-native run-android
+```
+
+### 5. Check that it works
+
+```jsx
+import { Button } from 'react-native';
+import QuickView from 'react-native-quickview';
+
+export function TestButton() {
+  return (
+    <Button
+      title="Open a PDF"
+      onPress={() =>
+        QuickView.open({ uri: 'https://example.com/report.pdf' }).catch(
+          (error) => console.warn(error.code, error.message)
+        )
+      }
+    />
+  );
+}
+```
+
+Use the address of a real PDF. It should open inside your app.
+
+### Permissions
+
+Viewing files, playing video and audio, and showing thumbnails need no permission, because your app passes in the file. If your app has its own photo picker, that picker's permissions still apply.
+
+| Feature                 | iOS                                              | Android                          |
+| ----------------------- | ------------------------------------------------ | -------------------------------- |
+| Downloading             | None                                             | `INTERNET`, added by the library |
+| Saving a photo or video | `NSPhotoLibraryAddUsageDescription`, from step 2 | None                             |
+| Pasting                 | iOS asks the user by itself                      | None. Android tells the user     |
+
+The library includes Apple's privacy manifest.
+
+### Troubleshooting
+
+| Problem                                         | Fix                                                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The native module `Quickview` can't be found    | Repeat steps 2 and 4. Also check that you aren't using Expo Go                                                                                               |
+| `http://` links fail, but `https://` links work | iOS and Android block plain `http` by default. Use `https`, or allow your server in `NSAppTransportSecurity` on iOS and a network security config on Android |
+| `E_UNSUPPORTED`                                 | The file type can't be previewed on this device. Check first with `canPreview()`                                                                             |
+| `E_HTTP`                                        | The server returned an error. Files behind a login need `downloadOptions: { headers }`                                                                       |
+| The app closes when saving a photo on iOS       | `NSPhotoLibraryAddUsageDescription` is missing from `Info.plist`                                                                                             |
 
 ## Usage
 
@@ -43,40 +173,44 @@ try {
 
 ### Methods
 
-| Method | Result |
-| --- | --- |
-| `open(options)` | Resolves once the preview is on screen |
-| `canPreview({ uri, mimeType })` | Whether this file type can be previewed inside the app |
-| `download({ uri, fileName, headers, timeout, maxSize, cacheFile, signal, onProgress })` | The `file://` URI of the local copy |
-| `share({ uri })` | Opens the share sheet. On iOS, `false` if the user dismissed it. Android doesn't report that, so it is always `true`. Local files only |
-| `getThumbnail({ uri, width, height })` | The `file://` URI of a small image. Fails with `E_UNSUPPORTED` for files that have none. Local files only |
-| `hasClipboardContent()` | Whether something was copied. Doesn't read it, so there is no permission prompt |
-| `openClipboard(options)` | Previews what was copied. `false` if there was nothing to show |
-| `readClipboard()` | A copied link, or a `file://` URI for a copied file, image or text. `null` if there was nothing |
-| `getCacheSize()` | Bytes used on the device by downloads, pasted files and thumbnails |
-| `clearCache()` | Deletes all of those files from the device |
+| Method                                                                                  | Result                                                                                                                                 |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `open(options)`                                                                         | Resolves once the preview is on screen                                                                                                 |
+| `canPreview({ uri, mimeType })`                                                         | Whether this file type can be previewed inside the app                                                                                 |
+| `download({ uri, fileName, headers, timeout, maxSize, cacheFile, signal, onProgress })` | The `file://` URI of the local copy                                                                                                    |
+| `share({ uri })`                                                                        | Opens the share sheet. On iOS, `false` if the user dismissed it. Android doesn't report that, so it is always `true`. Local files only |
+| `getThumbnail({ uri, width, height })`                                                  | The `file://` URI of a small image. Fails with `E_UNSUPPORTED` for files that have none. Local files only                              |
+| `hasClipboardContent()`                                                                 | Whether something was copied. Doesn't read it, so there is no permission prompt                                                        |
+| `openClipboard(options)`                                                                | Previews what was copied. `false` if there was nothing to show                                                                         |
+| `readClipboard()`                                                                       | A copied link, or a `file://` URI for a copied file, image or text. `null` if there was nothing                                        |
+| `getCacheSize()`                                                                        | Bytes used on the device by downloads, pasted files and thumbnails                                                                     |
+| `clearCache()`                                                                          | Deletes all of those files from the device                                                                                             |
 
 Pass an `AbortController` signal to cancel a download.
 
 ### `open()` options
 
-| Option | Description |
-| --- | --- |
-| `uri` | An `http(s)` URL of a file or [web page](#web-links), a `file://` URI or an absolute path |
-| `fileName` | The name to save a remote file under. Also the title, if you don't set one |
-| `title` | Shown instead of the file name |
-| `subtitle` | Shown under the title, such as "Asha, 2:41 PM". Android only |
-| `caption` | Shown below the file, such as the message it came with. Android only |
-| `sourceRect` | Where the tapped thumbnail is, from `measureInWindow`. The preview grows out of it |
-| `externalApp` | For files that can't be previewed in the app: `'ask'` the user before opening another app (default), `'open'` it right away, or `'never'`. Android only. On iOS these files fail with `E_UNSUPPORTED`. Also used for web pages if no browser can show them inside the app |
-| `onClose` | Called when the preview closes. Not called for files opened in another app |
-| `onDownloadProgress` | `{ progress, bytesWritten, totalBytes }` for remote files |
-| `downloadOptions` | `headers`, `timeout`, `maxSize`, `cacheFile` and `signal` for remote files |
+| Option               | Description                                                                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uri`                | An `http(s)` URL of a file or [web page](#web-links), a `file://` URI or an absolute path                                                                                                                                                                                 |
+| `fileName`           | The name to save a remote file under. Also the title, if you don't set one                                                                                                                                                                                                |
+| `title`              | Shown instead of the file name                                                                                                                                                                                                                                            |
+| `subtitle`           | Shown under the title, such as "Asha, 2:41 PM". Android only                                                                                                                                                                                                              |
+| `caption`            | Shown below the file, such as the message it came with. Android only                                                                                                                                                                                                      |
+| `sourceRect`         | Where the tapped thumbnail is, from `measureInWindow`. The preview grows out of it                                                                                                                                                                                        |
+| `externalApp`        | For files that can't be previewed in the app: `'ask'` the user before opening another app (default), `'open'` it right away, or `'never'`. Android only. On iOS these files fail with `E_UNSUPPORTED`. Also used for web pages if no browser can show them inside the app |
+| `onClose`            | Called when the preview closes. Not called for files opened in another app                                                                                                                                                                                                |
+| `onDownloadProgress` | `{ progress, bytesWritten, totalBytes }` for remote files                                                                                                                                                                                                                 |
+| `downloadOptions`    | `headers`, `timeout`, `maxSize`, `cacheFile` and `signal` for remote files                                                                                                                                                                                                |
 
 ### In a chat
 
 ```jsx
-const thumbnail = await QuickView.getThumbnail({ uri, width: 220, height: 150 });
+const thumbnail = await QuickView.getThumbnail({
+  uri,
+  width: 220,
+  height: 150,
+});
 
 const onPress = () =>
   bubbleRef.current.measureInWindow((x, y, width, height) =>
@@ -110,15 +244,15 @@ import { QuickViewThumbnail } from 'react-native-quickview';
 
 It takes every `open()` option except `sourceRect`, which it sets itself, and these:
 
-| Prop | Description |
-| --- | --- |
-| `thumbnail` | Your image. For local files you can leave it out, and one is created |
-| `playButton` | Whether to show the play button. Defaults to `true` if the file name ends in a video extension |
-| `style` | Added to the default look: full width, 16:9, with rounded corners |
-| `playButtonStyle`, `playIconColor` | Restyle the circle and the icon |
-| `renderPlayButton` | Replaces the play button with your own. Receives `{ opening }` |
-| `accessibilityLabel` | Defaults to "Play" or "Open" and the file name |
-| `onError` | Called with a `QuickViewError` if the file can't be opened |
+| Prop                               | Description                                                                                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `thumbnail`                        | Your image. For local files you can leave it out, and one is created                           |
+| `playButton`                       | Whether to show the play button. Defaults to `true` if the file name ends in a video extension |
+| `style`                            | Added to the default look: full width, 16:9, with rounded corners                              |
+| `playButtonStyle`, `playIconColor` | Restyle the circle and the icon                                                                |
+| `renderPlayButton`                 | Replaces the play button with your own. Receives `{ opening }`                                 |
+| `accessibilityLabel`               | Defaults to "Play" or "Open" and the file name                                                 |
+| `onError`                          | Called with a `QuickViewError` if the file can't be opened                                     |
 
 It works for other files too, without the play button.
 
@@ -154,7 +288,10 @@ const clear = async () => {
   setSize(await QuickView.getCacheSize());
 };
 
-<Button title={`Clear downloads (${(size / 1e6).toFixed(1)} MB)`} onPress={clear} />;
+<Button
+  title={`Clear downloads (${(size / 1e6).toFixed(1)} MB)`}
+  onPress={clear}
+/>;
 ```
 
 Only QuickView's own files are deleted, never the user's files or your app's. `example/src/StorageScreen.tsx` is a complete storage screen.
@@ -165,17 +302,17 @@ Only QuickView's own files are deleted, never the user's files or your app's. `e
 
 **Android: 70 file types** inside the app. Any other file opens in another app on the phone, after asking the user.
 
-| Kind | iOS | Android |
-| --- | --- | --- |
-| PDF | `pdf` | `pdf` |
-| Images | `jpg` `jpeg` `png` `gif` `webp` `bmp` `heic` `heif` `tiff` `svg` `ico` `psd` `dng` `avif` | `jpg` `jpeg` `png` `gif` `webp` `bmp` `svg`, and `heic` `heif` on Android 9 or later |
-| Video | `mp4` `m4v` `mov` `3gp` `avi` | `mp4` `m4v` `mov` `3gp` `webm` |
-| Audio | `mp3` `m4a` `aac` `wav` `aiff` `caf` `ogg` `flac` | `mp3` `m4a` `aac` `wav` `ogg` `flac` |
-| Office | `doc` `docx` `xls` `xlsx` `ppt` `pptx` `rtf` | In another app |
-| iWork | `pages` `numbers` `key` | In another app |
-| Text and data | `txt` `text` `log` `csv` `tsv` `json` `xml` `md` `markdown` `html` `htm` `vtt` `diff` `patch` | The same, plus `yaml` `yml` `toml` `ini` `conf` `srt` `properties` |
-| Source code | `js` `mjs` `java` `swift` `m` `mm` `h` `c` `cc` `cpp` `hpp` `py` `rb` `php` `sh` | The same, plus `cjs` `jsx` `ts` `tsx` `css` `scss` `kt` `kts` `cs` `go` `rs` `sql` `gradle` |
-| Other | `zip` `ics` `vcf` | In another app |
+| Kind          | iOS                                                                                           | Android                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| PDF           | `pdf`                                                                                         | `pdf`                                                                                       |
+| Images        | `jpg` `jpeg` `png` `gif` `webp` `bmp` `heic` `heif` `tiff` `svg` `ico` `psd` `dng` `avif`     | `jpg` `jpeg` `png` `gif` `webp` `bmp` `svg`, and `heic` `heif` on Android 9 or later        |
+| Video         | `mp4` `m4v` `mov` `3gp` `avi`                                                                 | `mp4` `m4v` `mov` `3gp` `webm`                                                              |
+| Audio         | `mp3` `m4a` `aac` `wav` `aiff` `caf` `ogg` `flac`                                             | `mp3` `m4a` `aac` `wav` `ogg` `flac`                                                        |
+| Office        | `doc` `docx` `xls` `xlsx` `ppt` `pptx` `rtf`                                                  | In another app                                                                              |
+| iWork         | `pages` `numbers` `key`                                                                       | In another app                                                                              |
+| Text and data | `txt` `text` `log` `csv` `tsv` `json` `xml` `md` `markdown` `html` `htm` `vtt` `diff` `patch` | The same, plus `yaml` `yml` `toml` `ini` `conf` `srt` `properties`                          |
+| Source code   | `js` `mjs` `java` `swift` `m` `mm` `h` `c` `cc` `cpp` `hpp` `py` `rb` `php` `sh`              | The same, plus `cjs` `jsx` `ts` `tsx` `css` `scss` `kt` `kts` `cs` `go` `rs` `sql` `gradle` |
+| Other         | `zip` `ics` `vcf`                                                                             | In another app                                                                              |
 
 On iOS, QuickLook accepts `avi` and `vtt`, but in our tests it showed only the name and size of the AVI. The VTT displayed on a real iPhone, but was blank in the simulator.
 
@@ -189,11 +326,11 @@ Research and planning for this library started in June 2026, more than six month
 
 We opened one sample file of each type in the real viewer and checked a screenshot of it.
 
-| Platform | Device | Result |
-| --- | --- | --- |
-| iOS 27.3 | **iPhone 17 Pro**, release build | 63 of the 64 types tested displayed. `avi` did not. All 18 checks of downloads, errors, thumbnails and the cache passed |
-| iOS 27.3 | iPhone 17 simulator | 62 of the 64 types tested displayed. `avi` and `vtt` did not |
-| Android 16 | Emulator | All 70 types displayed |
+| Platform   | Device                           | Result                                                                                                                  |
+| ---------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| iOS 27.3   | **iPhone 17 Pro**, release build | 63 of the 64 types tested displayed. `avi` did not. All 18 checks of downloads, errors, thumbnails and the cache passed |
+| iOS 27.3   | iPhone 17 simulator              | 62 of the 64 types tested displayed. `avi` and `vtt` did not                                                            |
+| Android 16 | Emulator                         | All 70 types displayed                                                                                                  |
 
 Not tested on iOS yet: `dng`, `xls`, `ppt`, `pages`, `numbers` and `key`.
 

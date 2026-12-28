@@ -16,6 +16,8 @@ Pod::Spec.new do |s|
   s.source_files = "ios/**/*.{h,m,mm,swift,cpp}"
   s.public_header_files = "ios/include/*.h", "ios/interface/include/*.h"
 
+  s.resource_bundles = { "QuickviewPrivacy" => ["ios/swift/PrivacyInfo.xcprivacy"] }
+
   s.frameworks = "QuickLook", "QuickLookThumbnailing", "SafariServices", "UIKit", "UniformTypeIdentifiers"
   s.swift_version = "5.0"
 
