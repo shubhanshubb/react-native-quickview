@@ -163,6 +163,15 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl readClipboardWithResolve:resolve reject:rejecter(reject)];
 }
 
+- (void)pick:(BOOL)media
+     multiple:(BOOL)multiple
+    mimeTypes:(NSArray *)mimeTypes
+      resolve:(RCTPromiseResolveBlock)resolve
+       reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl pickMedia:media multiple:multiple mimeTypes:mimeTypes resolve:resolve reject:rejecter(reject)];
+}
+
 - (void)getThumbnail:(NSString *)uri
                width:(double)width
               height:(double)height

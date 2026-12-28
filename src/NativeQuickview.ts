@@ -36,6 +36,13 @@ export type NativeGalleryFile = {
   caption?: string;
 };
 
+export type NativePickedFile = {
+  uri: string;
+  name: string;
+  size: number;
+  mimeType?: string;
+};
+
 export type NativeIndexEvent = {
   id: string;
   index: number;
@@ -80,6 +87,12 @@ export interface Spec extends TurboModule {
   hasClipboardContent(): Promise<boolean>;
   /** A file:// URI, an http(s) link, or null when there is nothing to show. */
   readClipboard(): Promise<string | null>;
+  /** Resolves to an empty array if the user cancels. */
+  pick(
+    media: boolean,
+    multiple: boolean,
+    mimeTypes: Array<string>
+  ): Promise<Array<NativePickedFile>>;
   getThumbnail(uri: string, width: number, height: number): Promise<string>;
 
   readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeProgressEvent>;

@@ -188,6 +188,34 @@ import QuickviewInterface
     }
   }
 
+  public func pick(
+    media: Bool,
+    multiple: Bool,
+    mimeTypes: [String],
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      if FilePicker.isPresenting {
+        throw QuickviewError(.busy, "A picker is already open.")
+      }
+      FilePicker.present(
+        media: media, multiple: multiple, mimeTypes: mimeTypes, from: try Self.topViewController()
+      ) { result in
+        let files = result.map { files in
+          files.map { file -> [String: Any] in
+            var value: [String: Any] = [
+              "uri": file.url.absoluteString, "name": file.url.lastPathComponent, "size": file.size,
+            ]
+            value["mimeType"] = file.mimeType
+            return value
+          }
+        }
+        Self.settle(files, resolve, reject)
+      }
+    }
+  }
+
   public func thumbnail(
     uri: String,
     size: CGSize,

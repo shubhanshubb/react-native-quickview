@@ -98,6 +98,30 @@ export type OpenGalleryOptions = Pick<
 
 export type OpenClipboardOptions = Omit<OpenOptions, 'uri' | 'fileName'>;
 
+export type PickOptions = {
+  /**
+   * - 'file': the file picker, for any type of file. The default.
+   * - 'media': the photo picker, for photos and videos.
+   */
+  type?: 'file' | 'media';
+  /** Let the user pick more than one. Default: false. */
+  multiple?: boolean;
+  /**
+   * What can be picked, such as `['application/pdf']` or `['image/*']`. With
+   * 'media' this can only limit it to photos or to videos.
+   */
+  mimeTypes?: string[];
+};
+
+export type PickedFile = {
+  /** A copy in the cache. clearCache() deletes it. */
+  uri: string;
+  name: string;
+  /** Bytes. */
+  size: number;
+  mimeType: string | null;
+};
+
 export type ThumbnailOptions = {
   /** A local file. Download remote files first. */
   uri: string;

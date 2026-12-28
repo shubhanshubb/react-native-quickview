@@ -345,6 +345,24 @@ describe('chat and clipboard', () => {
     await expect(QuickView.clearCache()).rejects.toBeInstanceOf(QuickViewError);
   });
 
+  it('picks files by default, and photos on request', async () => {
+    const uri = 'file:///cache/a.bin';
+    native.pick.mockResolvedValue([{ uri, name: 'a.bin', size: 3 }]);
+    await expect(QuickView.pick()).resolves.toEqual([
+      { uri, name: 'a.bin', size: 3, mimeType: null },
+    ]);
+    expect(native.pick).toHaveBeenLastCalledWith(false, false, []);
+
+    native.pick.mockResolvedValue([]);
+    await expect(
+      QuickView.pick({ type: 'media', multiple: true, mimeTypes: ['image/*'] })
+    ).resolves.toEqual([]);
+    expect(native.pick).toHaveBeenLastCalledWith(true, true, ['image/*']);
+
+    native.pick.mockRejectedValue({ code: 'E_BUSY', message: 'x' });
+    await expect(QuickView.pick()).rejects.toBeInstanceOf(QuickViewError);
+  });
+
   it('refuses thumbnails of remote files', async () => {
     await expect(
       QuickView.getThumbnail({ uri: REMOTE, width: 10, height: 10 })

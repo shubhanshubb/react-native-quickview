@@ -135,19 +135,19 @@ Use the address of a real PDF. It should open inside your app.
 
 Viewing files, playing video and audio, and showing thumbnails need no permission, because your app passes in the file.
 
-| Feature                 | iOS                                              | Android                          |
-| ----------------------- | ------------------------------------------------ | -------------------------------- |
-| Downloading             | None                                             | `INTERNET`, added by the library |
-| Saving a photo or video | `NSPhotoLibraryAddUsageDescription`, from step 2 | None                             |
-| Pasting                 | iOS asks the user by itself                      | None. Android tells the user     |
+| Feature                  | iOS                                              | Android                          |
+| ------------------------ | ------------------------------------------------ | -------------------------------- |
+| Downloading              | None                                             | `INTERNET`, added by the library |
+| Saving a photo or video  | `NSPhotoLibraryAddUsageDescription`, from step 2 | None                             |
+| Picking files and photos | None                                             | None                             |
+| Pasting                  | iOS asks the user by itself                      | None. Android tells the user     |
 
 The library includes Apple's privacy manifest.
 
-This library doesn't pick files or take photos. What your app needs for that depends on how it does it:
+This library doesn't take photos or show a gallery of all the user's photos. What your app needs for that depends on how it does it:
 
 | Your app uses                            | iOS                              | Android                                                           |
 | ---------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| The system's file or photo picker        | None                             | None                                                              |
 | The camera                               | `NSCameraUsageDescription`       | Depends on your camera library, often `CAMERA`                    |
 | Its own gallery of all the user's photos | `NSPhotoLibraryUsageDescription` | `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` on Android 13 or later |
 
@@ -190,6 +190,7 @@ try {
 | `download({ uri, fileName, headers, timeout, maxSize, cacheFile, signal, onProgress })` | The `file://` URI of the local copy                                                                                                    |
 | `share({ uri })`                                                                        | Opens the share sheet. On iOS, `false` if the user dismissed it. Android doesn't report that, so it is always `true`. Local files only |
 | `getThumbnail({ uri, width, height })`                                                  | The `file://` URI of a small image. Fails with `E_UNSUPPORTED` for files that have none. Local files only                              |
+| `pick(options)`                                                                         | Lets the user pick files, photos or videos with the phone's own picker. Empty if they cancel                                           |
 | `hasClipboardContent()`                                                                 | Whether something was copied. Doesn't read it, so there is no permission prompt                                                        |
 | `openClipboard(options)`                                                                | Previews what was copied. `false` if there was nothing to show                                                                         |
 | `readClipboard()`                                                                       | A copied link, or a `file://` URI for a copied file, image or text. `null` if there was nothing                                        |
@@ -279,19 +280,34 @@ const onPress = () =>
 
 Call `openClipboard()` and `readClipboard()` only when the user taps something. iOS may ask them for permission, and Android tells them the clipboard was read.
 
-### With a document picker
+### Picking files and photos
 
-Pass the picked file's `uri` straight to `open()`, `share()` or `getThumbnail()`. This example uses [`@react-native-documents/picker`](https://github.com/react-native-documents/document-picker):
+`pick()` opens the phone's own picker. It needs no permission, because the app only gets what the user picks:
 
 ```jsx
-import { pick } from '@react-native-documents/picker';
+// Any file
+const [file] = await QuickView.pick();
 
-const [file] = await pick();
-await QuickView.open({ uri: file.uri, title: file.name ?? undefined });
+if (file) {
+  await QuickView.open({ uri: file.uri, title: file.name });
+}
+
+// Several photos or videos
+const media = await QuickView.pick({ type: 'media', multiple: true });
+
+// Only PDFs
+const pdfs = await QuickView.pick({ mimeTypes: ['application/pdf'] });
 ```
 
-- **Android:** pickers return a `content://` URI. QuickView copies the file into its cache first, and `clearCache()` deletes the copy. The original is never changed.
-- **iOS:** use the picker's import mode, which is the default here. Files picked in "open" mode may be unreadable, because iOS can limit access to the picker. Picking on iOS is untested.
+Each file has a `uri`, `name`, `size` in bytes and `mimeType`. If the user cancels, the list is empty.
+
+- **The files are copies** in QuickView's cache, so you can preview or upload them right away. `clearCache()` deletes the copies, never the originals. Copy a file somewhere else if your app needs to keep it.
+- **Photos may include where they were taken.** Remove that before you upload them, if it matters for your app.
+- **Names of photos:** Android's photo picker hides the real name, so you get one such as `22.mp4`.
+- **Android 12 and older:** `type: 'media'` opens the file picker, showing only photos and videos. This is untested.
+- **If Android closes your app while the picker is open**, which can happen when memory is low, the picked files are lost and the user has to pick again.
+
+Using another picker also works. Pass the `uri` it gives you to `open()`, `share()` or `getThumbnail()`. `content://` URIs from Android are fine.
 
 ### Video thumbnails
 

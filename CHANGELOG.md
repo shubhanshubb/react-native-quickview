@@ -4,6 +4,10 @@
 
 The public release.
 
+## 0.3.0 (December 2026)
+
+- `pick()`: lets the user pick files, photos or videos with the phone's own picker, without a permission
+
 ## 0.2.0 (December 2026)
 
 - `openGallery()`: several files in one preview, with swiping between them. Remote files are downloaded as the user gets near them
