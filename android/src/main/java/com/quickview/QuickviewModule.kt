@@ -1,8 +1,11 @@
 package com.quickview
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -14,7 +17,8 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-class QuickviewModule(private val context: ReactApplicationContext) : NativeQuickviewSpec(context) {
+class QuickviewModule(private val context: ReactApplicationContext) : NativeQuickviewSpec(context),
+  ActivityEventListener {
   private val downloads = Executors.newCachedThreadPool()
   // One at a time: decoding many large photos at once can exhaust memory.
   private val background = Executors.newSingleThreadExecutor()
@@ -23,10 +27,18 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   private val downloader = Downloader(
     LocalFiles.cacheRoot(context), context.cacheDir, downloads, LocalFiles::extensionForMime
   )
+  private val filePicker = FilePicker(context, contentFiles)
+  /** Set while a picker is open. Main thread only. */
+  private var picking: Promise? = null
   @Volatile private var invalidated = false
+
+  init {
+    context.addActivityEventListener(this)
+  }
 
   override fun invalidate() {
     invalidated = true
+    context.removeActivityEventListener(this)
     downloader.cancelAll()
     downloads.shutdown()
     background.shutdown()
@@ -242,6 +254,42 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   override fun readClipboard(promise: Promise) = inBackground(promise) {
     promise.resolve(clipboard.read())
   }
+
+  override fun pick(media: Boolean, multiple: Boolean, mimeTypes: ReadableArray, promise: Promise) =
+    onMain(promise) {
+      if (picking != null) throw QuickviewException(QuickviewException.BUSY, "A picker is already open.")
+      val activity = context.currentActivity ?: throw noActivity()
+      val types = List(mimeTypes.size()) { mimeTypes.getString(it)!! }
+      try {
+        activity.startActivityForResult(filePicker.intent(media, multiple, types), FilePicker.REQUEST_CODE)
+      } catch (error: ActivityNotFoundException) {
+        throw FilePicker.noPicker(error)
+      }
+      picking = promise
+    }
+
+  override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode != FilePicker.REQUEST_CODE) return
+    val promise = picking ?: return
+    picking = null
+    val uris = filePicker.uris(resultCode, data)
+    downloads.execute {
+      runCatching { filePicker.keep(uris) }.fold({ files ->
+        val result = Arguments.createArray()
+        files.forEach { picked ->
+          result.pushMap(Arguments.createMap().apply {
+            putString("uri", Uri.fromFile(picked.file).toString())
+            putString("name", picked.file.name)
+            putDouble("size", picked.file.length().toDouble())
+            putString("mimeType", picked.mimeType)
+          })
+        }
+        promise.resolve(result)
+      }, { reject(promise, it) })
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) = Unit
 
   override fun getThumbnail(uri: String, width: Double, height: Double, promise: Promise) =
     inBackground(promise) {

@@ -161,6 +161,18 @@ export default function App() {
       return 'Opened';
     });
 
+  const pickFiles = () =>
+    run('pick', async () => {
+      const files = await QuickView.pick({ multiple: true });
+      if (files.length === 0) {
+        return 'Nothing picked';
+      }
+      await QuickView.openGallery({
+        files: files.map(({ uri, name }) => ({ uri, title: name })),
+      });
+      return files.map(({ name }) => name).join(', ');
+    });
+
   const downloadLargeFile = async () => {
     const next = new AbortController();
     setController(next);
@@ -248,6 +260,13 @@ export default function App() {
             action="Open"
             result={results.gallery}
             onPress={openGallery}
+          />
+          <Row
+            title="Pick files"
+            detail="Choose any files, then swipe through them"
+            action="Pick"
+            result={results.pick}
+            onPress={pickFiles}
           />
           <Row
             title="Document screen"

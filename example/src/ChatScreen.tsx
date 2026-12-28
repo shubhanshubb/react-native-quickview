@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -45,8 +46,8 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [result, setResult] = useState<Result>();
-  /** Pasted, but not sent yet. */
-  const [pasted, setPasted] = useState<Message['file']>();
+  /** Picked or pasted, but not sent yet. */
+  const [attached, setAttached] = useState<Message['file']>();
   const nextId = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -103,7 +104,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   }, [uploading]);
 
   const send = () => {
-    const file = pasted;
+    const file = attached;
     const text = draft.trim() || undefined;
     if (!text && !file) {
       return;
@@ -116,7 +117,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       uploaded: file ? 0 : undefined,
     });
     setDraft('');
-    setPasted(undefined);
+    setAttached(undefined);
   };
 
   const paste = () =>
@@ -132,8 +133,28 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         add({ mine: true, sender: 'You', text: copied, link: copied });
         return;
       }
-      setPasted({ uri, name: nameOf(uri) });
+      setAttached({ uri, name: nameOf(uri) });
     });
+
+  const attach = (type: 'file' | 'media') =>
+    run(async () => {
+      const [file] = await QuickView.pick({ type });
+      if (file) {
+        setAttached(file);
+      }
+    });
+
+  const chooseSource = () =>
+    Alert.alert(
+      'Add to the message',
+      undefined,
+      [
+        { text: 'Paste', onPress: paste },
+        { text: 'File', onPress: () => attach('file') },
+        { text: 'Photo or video', onPress: () => attach('media') },
+      ],
+      { cancelable: true }
+    );
 
   const openFile = (message: Message, sourceRect: SourceRect) =>
     run(() =>
@@ -201,20 +222,20 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         <ResultText result={result} />
       </ScrollView>
 
-      {pasted && (
-        <View style={[styles.pasted, { backgroundColor: theme.card }]}>
+      {attached && (
+        <View style={[styles.attached, { backgroundColor: theme.card }]}>
           <Attachment
-            uri={pasted.uri}
-            name={pasted.name}
+            uri={attached.uri}
+            name={attached.name}
             onPress={(sourceRect) =>
-              run(() => QuickView.open({ uri: pasted.uri, sourceRect }))
+              run(() => QuickView.open({ uri: attached.uri, sourceRect }))
             }
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Remove ${pasted.name}`}
+            accessibilityLabel={`Remove ${attached.name}`}
             hitSlop={8}
-            onPress={() => setPasted(undefined)}
+            onPress={() => setAttached(undefined)}
             style={styles.remove}
           >
             <Text style={styles.removeText}>✕</Text>
@@ -225,11 +246,11 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       <View style={[styles.composer, { backgroundColor: theme.card }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Paste a file"
-          onPress={paste}
-          style={styles.paste}
+          accessibilityLabel="Add a file"
+          onPress={chooseSource}
+          style={styles.add}
         >
-          <Text style={[styles.pasteText, { color: theme.accent }]}>Paste</Text>
+          <Text style={[styles.addText, { color: theme.accent }]}>Add</Text>
         </Pressable>
         <TextInput
           value={draft}
@@ -273,7 +294,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  pasted: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 12 },
+  attached: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 12 },
   // Sits over the corner of the thumbnail.
   remove: {
     width: 28,
@@ -286,8 +307,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   removeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  paste: { minHeight: 44, paddingLeft: 16, justifyContent: 'center' },
-  pasteText: { fontSize: 15, fontWeight: '600' },
+  add: { minHeight: 44, paddingLeft: 16, justifyContent: 'center' },
+  addText: { fontSize: 15, fontWeight: '600' },
   input: {
     flex: 1,
     minHeight: 44,

@@ -27,6 +27,7 @@ export default {
   getCacheSize: jest.fn(),
   hasClipboardContent: jest.fn(),
   readClipboard: jest.fn(),
+  pick: jest.fn(),
   getThumbnail: jest.fn(),
   onDownloadProgress: createEmitter(),
   onIndexChange: createEmitter(),

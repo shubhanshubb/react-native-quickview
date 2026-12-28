@@ -6,6 +6,8 @@ import type {
   OpenClipboardOptions,
   OpenGalleryOptions,
   OpenOptions,
+  PickedFile,
+  PickOptions,
   ShareOptions,
   ThumbnailOptions,
 } from './types';
@@ -310,6 +312,20 @@ export async function openClipboard(
   }
   await open({ ...options, uri });
   return true;
+}
+
+/**
+ * Lets the user pick files, or photos and videos, with the system's own picker.
+ * Needs no permission. Resolves to an empty array if the user cancels.
+ */
+export async function pick(options: PickOptions = {}): Promise<PickedFile[]> {
+  const { type = 'file', multiple = false, mimeTypes = [] } = options;
+  try {
+    const files = await Native.pick(type === 'media', multiple, mimeTypes);
+    return files.map((file) => ({ ...file, mimeType: file.mimeType ?? null }));
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
 }
 
 /** Bytes on the device that clearCache() would free. */

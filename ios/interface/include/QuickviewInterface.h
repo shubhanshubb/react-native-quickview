@@ -53,6 +53,14 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 - (void)readClipboardWithResolve:(QuickviewResolve)resolve
                           reject:(QuickviewReject)reject NS_SWIFT_NAME(readClipboard(resolve:reject:));
 
+/// Shows the photo picker if `media`, or else the file picker. Resolves to an
+/// array of NativePickedFile from NativeQuickview.ts, empty if cancelled.
+- (void)pickMedia:(BOOL)media
+         multiple:(BOOL)multiple
+        mimeTypes:(NSArray<NSString *> *)mimeTypes
+          resolve:(QuickviewResolve)resolve
+           reject:(QuickviewReject)reject NS_SWIFT_NAME(pick(media:multiple:mimeTypes:resolve:reject:));
+
 - (void)thumbnailWithUri:(NSString *)uri
                     size:(CGSize)size
                  resolve:(QuickviewResolve)resolve
