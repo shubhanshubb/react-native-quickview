@@ -132,7 +132,7 @@ Use the address of a real PDF. It should open inside your app.
 
 ### Permissions
 
-Viewing files, playing video and audio, and showing thumbnails need no permission, because your app passes in the file. If your app has its own photo picker, that picker's permissions still apply.
+Viewing files, playing video and audio, and showing thumbnails need no permission, because your app passes in the file.
 
 | Feature                 | iOS                                              | Android                          |
 | ----------------------- | ------------------------------------------------ | -------------------------------- |
@@ -141,6 +141,14 @@ Viewing files, playing video and audio, and showing thumbnails need no permissio
 | Pasting                 | iOS asks the user by itself                      | None. Android tells the user     |
 
 The library includes Apple's privacy manifest.
+
+This library doesn't pick files or take photos. What your app needs for that depends on how it does it:
+
+| Your app uses                            | iOS                              | Android                                                           |
+| ---------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| The system's file or photo picker        | None                             | None                                                              |
+| The camera                               | `NSCameraUsageDescription`       | Depends on your camera library, often `CAMERA`                    |
+| Its own gallery of all the user's photos | `NSPhotoLibraryUsageDescription` | `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` on Android 13 or later |
 
 ### Troubleshooting
 
@@ -192,7 +200,7 @@ Pass an `AbortController` signal to cancel a download.
 
 | Option               | Description                                                                                                                                                                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uri`                | An `http(s)` URL of a file or [web page](#web-links), a `file://` URI or an absolute path                                                                                                                                                                                 |
+| `uri`                | An `http(s)` URL of a file or [web page](#web-links), a `file://` URI, an absolute path, or on Android a `content://` URI                                                                                                                                                 |
 | `fileName`           | The name to save a remote file under. Also the title, if you don't set one                                                                                                                                                                                                |
 | `title`              | Shown instead of the file name                                                                                                                                                                                                                                            |
 | `subtitle`           | Shown under the title, such as "Asha, 2:41 PM". Android only                                                                                                                                                                                                              |
@@ -226,6 +234,20 @@ const onPress = () =>
 `example/src/ChatScreen.tsx` is a complete chat screen, with upload progress and pasted files.
 
 Call `openClipboard()` and `readClipboard()` only when the user taps something. iOS may ask them for permission, and Android tells them the clipboard was read.
+
+### With a document picker
+
+Pass the picked file's `uri` straight to `open()`, `share()` or `getThumbnail()`. This example uses [`@react-native-documents/picker`](https://github.com/react-native-documents/document-picker):
+
+```jsx
+import { pick } from '@react-native-documents/picker';
+
+const [file] = await pick();
+await QuickView.open({ uri: file.uri, title: file.name ?? undefined });
+```
+
+- **Android:** pickers return a `content://` URI. QuickView copies the file into its cache first, and `clearCache()` deletes the copy. The original is never changed.
+- **iOS:** use the picker's import mode, which is the default here. Files picked in "open" mode may be unreadable, because iOS can limit access to the picker. Picking on iOS is untested.
 
 ### Video thumbnails
 
