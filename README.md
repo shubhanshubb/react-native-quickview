@@ -2,7 +2,7 @@
 
 Native file previews for React Native: QuickLook on iOS, in-app viewers on Android
 
-> **Coming soon to npm.** The first release is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
+> **Early release.** This is 0.1.x, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
 
 - Opens PDFs, images, video, audio and text inside your app. iOS also opens Word, Excel, PowerPoint and iWork files.
 - Grows out of the tapped thumbnail. On Android you can drag it down to close.
@@ -61,8 +61,6 @@ Or follow the steps below yourself.
 This is a native module, so it doesn't work in Expo Go. Expo development builds are untested.
 
 ### 1. Install
-
-Not on npm yet. Once it is released:
 
 ```sh
 npm install react-native-quickview
@@ -342,7 +340,7 @@ Whether a video or audio file plays also depends on its codecs. Android shows te
 
 ## Background
 
-Research and planning for this library started in June 2026, more than six months before its first release. The [changelog](CHANGELOG.md) has the timeline, and the [first plan](docs/original-plan.md) is from July 2026.
+Research and planning for this library started in June 2026, more than six months before the 1.0.0 release. The [changelog](CHANGELOG.md) has the timeline, and the [first plan](docs/original-plan.md) is from July 2026.
 
 ## Tested on
 
@@ -361,7 +359,7 @@ Not tested on iOS yet: `dng`, `xls`, `ppt`, `pages`, `numbers` and `key`.
 - Remote files are downloaded completely before they open. There is no streaming.
 - **Android:** PDFs have no text selection or search, and password-protected PDFs show a message instead.
 - **iOS:** QuickLook's own buttons, including Share, can't be hidden or restyled.
-- **iOS:** reading the clipboard is not confirmed in a real app yet. In the simulator, iOS refused it without showing its permission prompt.
+- **iOS:** in the simulator, iOS may refuse to read the clipboard without showing its permission prompt. On a real iPhone it asks, and a copied photo was read correctly. Other copied content is untested there.
 
 ## Running the example
 

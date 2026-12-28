@@ -1,17 +1,22 @@
 # Changelog
 
-## 0.1.0 (planned for 1 January 2027)
+## 1.0.0 (planned for 1 January 2027)
 
-First release.
+The public release.
+
+## 0.1.0 (December 2026)
+
+Early release, to get feedback before 1.0.0.
 
 - Previews on iOS with QuickLook, and on Android with built-in viewers for images, PDF, SVG, text, video and audio
 - Downloads with progress, cancellation, a size limit and a cache
 - Sharing, thumbnails, clipboard previews and web page links
 - `QuickViewThumbnail`, a thumbnail with a play button that opens the native player
 - `getCacheSize()` and `clearCache()`
+- Files from Android document pickers (`content://` URIs)
 - Swift Package Manager and CocoaPods
 
-## Before the first release
+## Before 0.1.0
 
 - **December 2026:** the library was built, and tested in simulators and on an iPhone 17 Pro
 - **July 2026:** [first plan](docs/original-plan.md) written
