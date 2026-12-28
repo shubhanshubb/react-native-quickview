@@ -1,0 +1,47 @@
+# Runs when you publish a GitHub Release, when the npm workflow finishes a
+# manual release, or manually from the Actions tab.
+name: Publish to GitHub Packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false # no shared cache in a publish job
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@shubhanshubb'
+      - run: yarn install --immutable
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: yarn test
+
+      # GitHub Packages needs a scoped name that matches the repository owner.
+      - run: npm pkg set name=@shubhanshubb/react-native-quickview
+      - run: npm pkg set publishConfig.registry=https://npm.pkg.github.com
+      - name: Publish
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          # A release and a manual run can both start this workflow.
+          if npm view "@shubhanshubb/react-native-quickview@$VERSION" version >/dev/null 2>&1; then
+            echo "::notice::$VERSION is already on GitHub Packages, nothing to publish."
+            exit 0
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            npm publish --tag beta
+          else
+            npm publish
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -4,6 +4,10 @@
 
 The public release.
 
+## 0.1.1 (December 2026)
+
+- The README now says that 0.1.x is a beta. No code changes
+
 ## 0.1.0 (December 2026)
 
 Early release, to get feedback before 1.0.0.
