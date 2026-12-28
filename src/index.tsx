@@ -25,6 +25,10 @@ const QuickView = {
 };
 
 export default QuickView;
+export {
+  QuickViewThumbnail,
+  type QuickViewThumbnailProps,
+} from './QuickViewThumbnail';
 export { QuickViewError, type QuickViewErrorCode } from './errors';
 export type {
   CanPreviewOptions,

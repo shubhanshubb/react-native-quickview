@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import QuickView, {
+  QuickViewThumbnail,
   type DownloadProgress,
   type SourceRect,
 } from 'react-native-quickview';
@@ -228,6 +229,28 @@ export default function App() {
           />
         </Section>
 
+        <Section title="Video thumbnail">
+          <View style={styles.video}>
+            <QuickViewThumbnail
+              uri={`${SERVER}/clip.mp4`}
+              thumbnail={`${SERVER}/gradient.png`}
+              onClose={() =>
+                setResult('video', { ok: true, text: 'Video closed' })
+              }
+              onError={(error) => setResult('video', describeError(error))}
+            />
+            <QuickViewThumbnail
+              uri={`${SERVER}/clip.mp4`}
+              thumbnail={`${SERVER}/gradient.png`}
+              style={styles.videoSmall}
+              playButtonStyle={{ backgroundColor: theme.accent }}
+              accessibilityLabel="Play the restyled video"
+              onError={(error) => setResult('video', describeError(error))}
+            />
+            <ResultText result={results.video} />
+          </View>
+        </Section>
+
         <Section title="Download">
           <View style={styles.download}>
             <View style={styles.downloadHeader}>
@@ -394,6 +417,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
+  video: { padding: 12, gap: 12 },
+  videoSmall: { width: 160, aspectRatio: 1, borderRadius: 32 },
   gridResult: { width: '100%', minHeight: 36, paddingHorizontal: 8 },
   flex: { flex: 1 },
   download: { padding: 16 },

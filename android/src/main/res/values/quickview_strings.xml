@@ -2,6 +2,16 @@
 <resources>
   <string name="quickview_close">Close</string>
   <string name="quickview_share">Share</string>
+  <string name="quickview_save">Save to device</string>
+  <string name="quickview_saved">Saved to %1$s</string>
+  <string name="quickview_save_failed">The file could not be saved.</string>
+  <string name="quickview_back_10">Back 10 seconds</string>
+  <string name="quickview_forward_10">Forward 10 seconds</string>
+  <string name="quickview_speed">Speed, %1$s</string>
+  <string name="quickview_mute">Mute</string>
+  <string name="quickview_unmute">Unmute</string>
+  <string name="quickview_loop">Loop</string>
+  <string name="quickview_rotate">Rotate screen</string>
   <string name="quickview_cancel">Cancel</string>
   <string name="quickview_play">Play</string>
   <string name="quickview_pause">Pause</string>

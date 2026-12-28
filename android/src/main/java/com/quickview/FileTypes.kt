@@ -1,6 +1,6 @@
 package com.quickview
 
-enum class ViewerKind { IMAGE, PDF, TEXT, MEDIA }
+enum class ViewerKind { IMAGE, SVG, PDF, TEXT, MEDIA }
 
 object FileTypes {
   private val IMAGES = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
@@ -24,6 +24,7 @@ object FileTypes {
     val ext = extension.lowercase()
     return when {
       ext == "pdf" -> ViewerKind.PDF
+      ext == "svg" -> ViewerKind.SVG
       ext in IMAGES -> ViewerKind.IMAGE
       ext in HEIF && sdk >= HEIF_MIN_SDK -> ViewerKind.IMAGE
       ext in TEXT -> ViewerKind.TEXT

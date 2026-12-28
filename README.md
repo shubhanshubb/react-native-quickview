@@ -2,10 +2,11 @@
 
 Native file previews for React Native: QuickLook on iOS, in-app viewers on Android
 
-> **Coming soon to npm.** The first release is planned for 1 January 2027. So far it has been tested in simulators and emulators only, not on real devices.
+> **Coming soon to npm.** The first release is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
 
 - Opens PDFs, images, video, audio and text inside your app. iOS also opens Word, Excel, PowerPoint and iWork files.
 - Grows out of the tapped thumbnail. On Android you can drag it down to close.
+- Plays video in a native player, so your screen needs no modal or video component.
 - Opens links to web pages in the phone's in-app browser.
 - Downloads remote files with progress, cancellation, a size limit and a cache.
 - Made for chat apps too: thumbnails, sender and caption, and previews of pasted files.
@@ -92,6 +93,42 @@ const onPress = () =>
 
 Call `openClipboard()` and `readClipboard()` only when the user taps something. iOS may ask them for permission, and Android tells them the clipboard was read.
 
+### Video thumbnails
+
+`QuickViewThumbnail` shows your image with a play button. Tapping it plays the video in the native player, and closing the player stops the video.
+
+```jsx
+import { QuickViewThumbnail } from 'react-native-quickview';
+
+<QuickViewThumbnail
+  uri="https://example.com/clip.mp4"
+  thumbnail="https://example.com/clip.jpg"
+  onClose={() => console.log('Closed')}
+  onError={(error) => console.log(error.code)}
+/>;
+```
+
+It takes every `open()` option except `sourceRect`, which it sets itself, and these:
+
+| Prop | Description |
+| --- | --- |
+| `thumbnail` | Your image. For local files you can leave it out, and one is created |
+| `playButton` | Whether to show the play button. Defaults to `true` if the file name ends in a video extension |
+| `style` | Added to the default look: full width, 16:9, with rounded corners |
+| `playButtonStyle`, `playIconColor` | Restyle the circle and the icon |
+| `renderPlayButton` | Replaces the play button with your own. Receives `{ opening }` |
+| `accessibilityLabel` | Defaults to "Play" or "Open" and the file name |
+| `onError` | Called with a `QuickViewError` if the file can't be opened |
+
+It works for other files too, without the play button.
+
+### The Android viewer
+
+- **Video:** play, seek, skip 10 seconds, speed from 0.5× to 2×, mute, loop, rotate, and zoom by pinching or double-tapping.
+- **Every file:** share, and save to the device. On Android 10 and later saving needs no permission. Older versions ask where to save.
+
+On iOS these controls are QuickLook's own.
+
 ### Web links
 
 `open()` and `openClipboard()` accept any `http(s)` link:
@@ -126,12 +163,12 @@ Only QuickView's own files are deleted, never the user's files or your app's. `e
 
 **iOS: 70 file types**, as reported by QuickLook on iOS 27.3. Other iOS versions may differ, so check with `canPreview()`.
 
-**Android: 69 file types** inside the app. Any other file opens in another app on the phone, after asking the user.
+**Android: 70 file types** inside the app. Any other file opens in another app on the phone, after asking the user.
 
 | Kind | iOS | Android |
 | --- | --- | --- |
 | PDF | `pdf` | `pdf` |
-| Images | `jpg` `jpeg` `png` `gif` `webp` `bmp` `heic` `heif` `tiff` `svg` `ico` `psd` `dng` `avif` | `jpg` `jpeg` `png` `gif` `webp` `bmp`, and `heic` `heif` on Android 9 or later |
+| Images | `jpg` `jpeg` `png` `gif` `webp` `bmp` `heic` `heif` `tiff` `svg` `ico` `psd` `dng` `avif` | `jpg` `jpeg` `png` `gif` `webp` `bmp` `svg`, and `heic` `heif` on Android 9 or later |
 | Video | `mp4` `m4v` `mov` `3gp` `avi` | `mp4` `m4v` `mov` `3gp` `webm` |
 | Audio | `mp3` `m4a` `aac` `wav` `aiff` `caf` `ogg` `flac` | `mp3` `m4a` `aac` `wav` `ogg` `flac` |
 | Office | `doc` `docx` `xls` `xlsx` `ppt` `pptx` `rtf` | In another app |
@@ -140,7 +177,7 @@ Only QuickView's own files are deleted, never the user's files or your app's. `e
 | Source code | `js` `mjs` `java` `swift` `m` `mm` `h` `c` `cc` `cpp` `hpp` `py` `rb` `php` `sh` | The same, plus `cjs` `jsx` `ts` `tsx` `css` `scss` `kt` `kts` `cs` `go` `rs` `sql` `gradle` |
 | Other | `zip` `ics` `vcf` | In another app |
 
-On iOS, QuickLook accepts `avi` and `vtt`, but in our tests it showed only the name and size of the AVI, and a blank screen for the VTT.
+On iOS, QuickLook accepts `avi` and `vtt`, but in our tests it showed only the name and size of the AVI. The VTT displayed on a real iPhone, but was blank in the simulator.
 
 Whether a video or audio file plays also depends on its codecs. Android shows text and code without formatting, and only the first 512 KB.
 
@@ -154,8 +191,9 @@ We opened one sample file of each type in the real viewer and checked a screensh
 
 | Platform | Device | Result |
 | --- | --- | --- |
+| iOS 27.3 | **iPhone 17 Pro**, release build | 63 of the 64 types tested displayed. `avi` did not. All 18 checks of downloads, errors, thumbnails and the cache passed |
 | iOS 27.3 | iPhone 17 simulator | 62 of the 64 types tested displayed. `avi` and `vtt` did not |
-| Android 16 | Emulator | All 69 types displayed |
+| Android 16 | Emulator | All 70 types displayed |
 
 Not tested on iOS yet: `dng`, `xls`, `ppt`, `pages`, `numbers` and `key`.
 

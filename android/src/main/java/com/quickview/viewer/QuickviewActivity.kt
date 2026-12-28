@@ -2,6 +2,7 @@ package com.quickview.viewer
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.text.format.Formatter
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -26,6 +28,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -37,9 +40,11 @@ import com.facebook.react.bridge.ReadableMap
 import com.quickview.ExternalApps
 import com.quickview.FileTypes
 import com.quickview.Images
+import com.quickview.LocalFiles
 import com.quickview.PreviewSession
 import com.quickview.QuickviewException
 import com.quickview.R
+import com.quickview.SaveToDevice
 import com.quickview.ViewerKind
 import java.io.File
 import java.util.concurrent.Executors
@@ -53,6 +58,19 @@ class QuickviewActivity : AppCompatActivity() {
   private lateinit var pageLabel: TextView
   private var pdf: PdfView? = null
   private var media: MediaView? = null
+  private var svg: SvgView? = null
+
+  // Only used before Android 10, where saving directly would need a permission.
+  private val pickDestination = registerForActivityResult(
+    object : ActivityResultContracts.CreateDocument("*/*") {
+      override fun createIntent(context: Context, input: String) =
+        super.createIntent(context, input).setType(LocalFiles.mimeType(file))
+    }
+  ) { destination ->
+    if (destination != null) {
+      save { SaveToDevice.copy(this, file, destination); destination.lastPathSegment ?: file.name }
+    }
+  }
   private var padContent: (top: Int, bottom: Int) -> Unit = { _, _ -> }
   private var chromeVisible = true
 
@@ -81,7 +99,12 @@ class QuickviewActivity : AppCompatActivity() {
 
     frame = TransitionFrame(this)
     frame.card.setBackgroundColor(background)
-    frame.onClosing = { PreviewSession.current?.onClosed?.invoke(); PreviewSession.current = null }
+    frame.onClosing = {
+      // Don't let the sound run on during the closing animation.
+      media?.pause()
+      PreviewSession.current?.onClosed?.invoke()
+      PreviewSession.current = null
+    }
     frame.onClosed = {
       finish()
       @Suppress("DEPRECATION")
@@ -113,6 +136,7 @@ class QuickviewActivity : AppCompatActivity() {
     worker.shutdownNow()
     pdf?.release()
     media?.release()
+    svg?.destroy()
     // Covers closing in ways that skip the animation, like swiping the app away.
     if (isFinishing) {
       PreviewSession.current?.onClosed?.invoke()
@@ -124,9 +148,12 @@ class QuickviewActivity : AppCompatActivity() {
     val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
       Configuration.UI_MODE_NIGHT_YES
     val onBlack = kind == ViewerKind.IMAGE || kind == ViewerKind.MEDIA
-    val dark = night || onBlack
+    // Many SVGs are black drawings without a background.
+    val onWhite = kind == ViewerKind.SVG
+    val dark = (night || onBlack) && !onWhite
     background = when {
       onBlack -> Color.BLACK
+      onWhite -> Color.WHITE
       night -> Color.parseColor("#11161B")
       kind == ViewerKind.PDF -> Color.parseColor("#E4E8EC")
       else -> Color.WHITE
@@ -142,6 +169,7 @@ class QuickviewActivity : AppCompatActivity() {
     ViewerKind.PDF -> createPdf()
     ViewerKind.TEXT -> createText()
     ViewerKind.MEDIA -> createMedia()
+    ViewerKind.SVG -> createSvg()
   }
 
   private fun createImage(): View {
@@ -174,9 +202,40 @@ class QuickviewActivity : AppCompatActivity() {
     return view
   }
 
-  private fun createMedia(): View = MediaView(
-    this, file, ink, onTap = ::toggleChrome, onError = { showError(R.string.quickview_failed) }
-  ).also { media = it }
+  private fun createMedia(): View {
+    val view = MediaView(
+      this, file, ink, onTap = ::toggleChrome,
+      // Android 8.0 crashes when a see-through screen asks to be rotated.
+      onRotate = if (Build.VERSION.SDK_INT == 26) null else ::rotate,
+      onError = { showError(R.string.quickview_failed) }
+    )
+    media = view
+    frame.canDrag = { !view.isZoomed }
+    return view
+  }
+
+  private fun rotate() {
+    val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    requestedOrientation = if (landscape) {
+      ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    } else {
+      ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+  }
+
+  private fun createSvg(): View {
+    val view = try {
+      SvgView(this, onTap = ::toggleChrome)
+    } catch (error: RuntimeException) {
+      // The web engine can be missing, or in the middle of an update.
+      return FrameLayout(this).also { it.post { showError(R.string.quickview_failed) } }
+    }
+    svg = view
+    view.contentDescription = displayTitle()
+    frame.canDrag = { !view.isZoomed }
+    load({ Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }, view::show)
+    return view
+  }
 
   private fun createText(): View {
     val text = TextView(this).apply {
@@ -255,6 +314,13 @@ class QuickviewActivity : AppCompatActivity() {
         marginStart = dp(12)
         marginEnd = dp(12)
       })
+      addView(button(R.drawable.quickview_ic_save, R.string.quickview_save) {
+        if (Build.VERSION.SDK_INT >= 29) {
+          save { SaveToDevice.save(this@QuickviewActivity, file) }
+        } else {
+          pickDestination.launch(file.name)
+        }
+      }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
       addView(button(R.drawable.quickview_ic_share, R.string.quickview_share) {
         try {
           ExternalApps.share(this@QuickviewActivity, file)
@@ -264,6 +330,17 @@ class QuickviewActivity : AppCompatActivity() {
       })
     }
     frame.card.addView(topBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+  }
+
+  /** `work` returns where the file went. */
+  private fun save(work: () -> String) = worker.execute {
+    val result = runCatching(work)
+    runOnUiThread {
+      val message = result.fold(
+        { getString(R.string.quickview_saved, it) }, { getString(R.string.quickview_save_failed) }
+      )
+      Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+    }
   }
 
   private fun createBottomBar() {
