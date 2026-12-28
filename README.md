@@ -2,7 +2,7 @@
 
 Native file previews for React Native: QuickLook on iOS, in-app viewers on Android
 
-> **Early release.** This is 0.1.x, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
+> **Beta.** Versions 0.1.x are a beta, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
 
 - Opens PDFs, images, video, audio and text inside your app. iOS also opens Word, Excel, PowerPoint and iWork files.
 - Grows out of the tapped thumbnail. On Android you can drag it down to close.
