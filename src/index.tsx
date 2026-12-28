@@ -1,0 +1,1 @@
+export { QuickviewView } from './QuickviewView';
