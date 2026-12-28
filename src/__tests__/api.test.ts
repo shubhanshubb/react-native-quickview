@@ -98,6 +98,19 @@ describe('open', () => {
     );
   });
 
+  it('passes a content:// URI from a picker to native as it is', async () => {
+    const uri = 'content://com.example.documents/document/1';
+    await QuickView.open({ uri });
+    await QuickView.share({ uri });
+    await QuickView.getThumbnail({ uri, width: 10, height: 10 });
+    expect(native.download).not.toHaveBeenCalled();
+    expect(native.preview).toHaveBeenCalledWith(
+      expect.objectContaining({ uri })
+    );
+    expect(native.share).toHaveBeenCalledWith(uri);
+    expect(native.getThumbnail).toHaveBeenCalledWith(uri, 10, 10);
+  });
+
   it('downloads a remote file and previews the local copy', async () => {
     await QuickView.open({ uri: REMOTE });
     expect(native.preview).toHaveBeenCalledWith(

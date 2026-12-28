@@ -16,7 +16,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   private val downloads = Executors.newCachedThreadPool()
   // One at a time: decoding many large photos at once can exhaust memory.
   private val background = Executors.newSingleThreadExecutor()
-  private val clipboard = Clipboard(context)
+  private val contentFiles = ContentFiles(context)
+  private val clipboard = Clipboard(context, contentFiles)
   private val downloader = Downloader(
     LocalFiles.cacheRoot(context), context.cacheDir, downloads, LocalFiles::extensionForMime
   )
@@ -30,9 +31,11 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     super.invalidate()
   }
 
-  override fun preview(options: ReadableMap, promise: Promise) = onMain(promise) {
+  override fun preview(options: ReadableMap, promise: Promise) =
+    withFile(options.getString("uri")!!, promise) { file -> preview(file, options, promise) }
+
+  private fun preview(file: File, options: ReadableMap, promise: Promise) {
     val id = options.getString("id")!!
-    val file = LocalFiles.existing(options.getString("uri")!!)
     if (PreviewSession.current != null) {
       throw QuickviewException(QuickviewException.BUSY, "A preview is already open.")
     }
@@ -51,7 +54,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         PreviewSession.current = null
         throw error
       }
-      return@onMain
+      return
     }
 
     when (options.getString("externalApp")) {
@@ -100,9 +103,10 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     }
   }
 
-  override fun canPreview(uri: String, mimeType: String?, promise: Promise) {
-    val extension = mimeType?.let(LocalFiles::extensionForMime)
-      ?: DownloadNames.extensionOf(Uri.parse(uri).lastPathSegment ?: "")
+  override fun canPreview(uri: String, mimeType: String?, promise: Promise) = inBackground(promise) {
+    val extension = mimeType?.let(LocalFiles::extensionForMime) ?: DownloadNames.extensionOf(
+      if (ContentFiles.isContent(uri)) contentFiles.nameOf(uri) else Uri.parse(uri).lastPathSegment ?: ""
+    )
     promise.resolve(FileTypes.viewerFor(extension, Build.VERSION.SDK_INT) != null)
   }
 
@@ -146,8 +150,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   override fun cancelDownload(id: String) = downloader.cancel(id)
 
   /** Android doesn't say whether the user picked an app, so this is always true. */
-  override fun share(uri: String, promise: Promise) = onMain(promise) {
-    val file = LocalFiles.existing(uri)
+  override fun share(uri: String, promise: Promise) = withFile(uri, promise) { file ->
     ExternalApps.share(context.currentActivity ?: throw noActivity(), file)
     promise.resolve(true)
   }
@@ -177,13 +180,27 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     inBackground(promise) {
       val density = context.resources.displayMetrics.density
       val thumbnail: File = Thumbnails.create(
-        LocalFiles.existing(uri),
+        localFile(uri),
         LocalFiles.cacheRoot(context),
         (width * density).roundToInt().coerceIn(1, 2048),
         (height * density).roundToInt().coerceIn(1, 2048)
       )
       promise.resolve(Uri.fromFile(thumbnail).toString())
     }
+
+  /** May copy the file, so call off the main thread for content:// URIs. */
+  private fun localFile(uri: String): File =
+    if (ContentFiles.isContent(uri)) contentFiles.localCopy(uri) else LocalFiles.existing(uri)
+
+  /** Runs `work` on the main thread, once there is a file on disk. */
+  private fun withFile(uri: String, promise: Promise, work: (File) -> Unit) {
+    if (!ContentFiles.isContent(uri)) return onMain(promise) { work(localFile(uri)) }
+    downloads.execute {
+      runCatching { localFile(uri) }
+        .onSuccess { file -> onMain(promise) { work(file) } }
+        .onFailure { reject(promise, it) }
+    }
+  }
 
   private fun onMain(promise: Promise, work: () -> Unit) {
     UiThreadUtil.runOnUiThread { runCatching(work).onFailure { reject(promise, it) } }
