@@ -13,6 +13,8 @@ struct QuickviewError: Error {
     case noViewController = "E_NO_VIEW_CONTROLLER"
     case tooLarge = "E_TOO_LARGE"
     case unsupported = "E_UNSUPPORTED"
+    /// Internal. Never reaches JS.
+    case webPage = "E_WEB_PAGE"
   }
 
   let code: Code
@@ -23,5 +25,6 @@ struct QuickviewError: Error {
     self.message = message
   }
 
+  static let webPage = QuickviewError(.webPage, "The link is a web page.")
   static let cancelled = QuickviewError(.cancelled, "The download was cancelled.")
 }

@@ -8,7 +8,9 @@ enum DownloadCache {
       .appendingPathComponent("react-native-quickview", isDirectory: true)
   }
 
-  static func directory(for request: DownloadRequest) -> URL {
+  /// Web pages are kept apart, so open() never mistakes one saved by download()
+  /// for a file.
+  static func directory(for request: DownloadRequest, webPage: Bool = false) -> URL {
     // Headers are part of the key so that a file fetched with one user's
     // credentials is never served to a request made with another's.
     var parts = [request.url.absoluteString, request.fileName ?? ""]
@@ -19,17 +21,19 @@ enum DownloadCache {
     let key = parts.map { "\($0.utf8.count):\($0)" }.joined()
     let hash = SHA256.hash(data: Data(key.utf8))
     return root.appendingPathComponent(
-      hash.map { String(format: "%02x", $0) }.joined(), isDirectory: true)
+      hash.map { String(format: "%02x", $0) }.joined() + (webPage ? "-page" : ""), isDirectory: true)
   }
 
   static func file(for request: DownloadRequest) -> URL? {
-    try? FileManager.default
-      .contentsOfDirectory(at: directory(for: request), includingPropertiesForKeys: nil)
-      .first
+    let directories = [directory(for: request)]
+      + (request.skipWebPages ? [] : [directory(for: request, webPage: true)])
+    return directories.lazy.compactMap {
+      try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil).first
+    }.first
   }
 
-  static func store(_ temporaryFile: URL, named name: String, for request: DownloadRequest) throws -> URL {
-    let directory = directory(for: request)
+  static func store(_ temporaryFile: URL, named name: String, for request: DownloadRequest, webPage: Bool) throws -> URL {
+    let directory = directory(for: request, webPage: webPage)
     try? FileManager.default.removeItem(at: directory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let destination = directory.appendingPathComponent(name, isDirectory: false)

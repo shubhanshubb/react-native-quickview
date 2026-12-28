@@ -13,6 +13,8 @@ export type NativeDownloadOptions = {
   timeout?: number;
   maxSize?: number;
   useCache: boolean;
+  /** Resolve to null, without saving anything, if the link is a web page. */
+  skipWebPages: boolean;
 };
 
 export type NativePreviewOptions = {
@@ -24,6 +26,12 @@ export type NativePreviewOptions = {
   externalApp: string;
   /** SourceRect from types.ts. */
   sourceRect?: CodegenTypes.UnsafeObject;
+};
+
+export type NativeWebPageOptions = {
+  id: string;
+  url: string;
+  externalApp: string;
 };
 
 export type NativeProgressEvent = {
@@ -40,7 +48,8 @@ export type NativeCloseEvent = {
 export interface Spec extends TurboModule {
   preview(options: NativePreviewOptions): Promise<void>;
   canPreview(uri: string, mimeType: string | null): Promise<boolean>;
-  download(options: NativeDownloadOptions): Promise<string>;
+  openWebPage(options: NativeWebPageOptions): Promise<void>;
+  download(options: NativeDownloadOptions): Promise<string | null>;
   cancelDownload(id: string): void;
   share(uri: string): Promise<boolean>;
   clearCache(): Promise<void>;

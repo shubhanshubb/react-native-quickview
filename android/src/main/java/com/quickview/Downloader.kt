@@ -23,7 +23,9 @@ data class DownloadRequest(
   val timeout: Double? = null,
   /** Bytes. */
   val maxSize: Long? = null,
-  val useCache: Boolean = true
+  val useCache: Boolean = true,
+  /** Fail with WEB_PAGE instead of saving a web page. */
+  val skipWebPages: Boolean = false
 )
 
 /**
@@ -76,6 +78,7 @@ class Downloader(
     val directory = File(cacheDir, cacheKey(request))
     if (request.useCache) {
       directory.listFiles()?.firstOrNull()?.let { return it }
+      if (!request.skipWebPages) pageDirectory(directory).listFiles()?.firstOrNull()?.let { return it }
     }
 
     val call = clientFor(request, url).newCall(buildRequest(request, url))
@@ -127,6 +130,13 @@ class Downloader(
     job: Job,
     onProgress: (Long, Long) -> Unit
   ): File {
+    val type = response.body?.contentType()?.let { "${it.type}/${it.subtype}" }
+    val urlSegment = request.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()
+    val disposition = response.header("Content-Disposition")
+    val isPage = WebPage.isPage(request.fileName, urlSegment ?: "", response.code, type, disposition)
+    if (request.skipWebPages && isPage) {
+      throw QuickviewException(QuickviewException.WEB_PAGE, "The link is a web page.")
+    }
     if (!response.isSuccessful) {
       throw QuickviewException(
         QuickviewException.HTTP, "The server responded with status ${response.code}."
@@ -163,13 +173,14 @@ class Downloader(
 
       val name = DownloadNames.choose(
         request.fileName,
-        response.header("Content-Disposition"),
-        request.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull(),
-        body.contentType()?.let { extensionForMime("${it.type}/${it.subtype}") }
+        disposition,
+        urlSegment,
+        type?.let(extensionForMime)
       )
-      directory.deleteRecursively()
-      val destination = File(directory, name)
-      if (!directory.mkdirs() || !temporary.renameTo(destination)) {
+      val folder = if (isPage) pageDirectory(directory) else directory
+      folder.deleteRecursively()
+      val destination = File(folder, name)
+      if (!folder.mkdirs() || !temporary.renameTo(destination)) {
         throw QuickviewException(QuickviewException.IO, "Could not save the file.")
       }
       return destination
@@ -177,6 +188,9 @@ class Downloader(
       temporary.delete()
     }
   }
+
+  /** Kept apart, so open() never mistakes a page saved by download() for a file. */
+  private fun pageDirectory(directory: File) = File("${directory.path}-page")
 
   private fun checkSize(request: DownloadRequest, size: Long) {
     if (request.maxSize != null && size > request.maxSize) {

@@ -23,7 +23,8 @@ object ExternalApps {
 
   fun confirmAndOpen(
     activity: Activity,
-    file: File,
+    name: String,
+    open: () -> Unit,
     onOpened: () -> Unit,
     onError: (QuickviewException) -> Unit
   ) {
@@ -32,11 +33,11 @@ object ExternalApps {
     }
     AlertDialog.Builder(activity)
       .setTitle(R.string.quickview_external_title)
-      .setMessage(activity.getString(R.string.quickview_external_message, file.name))
+      .setMessage(activity.getString(R.string.quickview_external_message, name))
       .setNegativeButton(R.string.quickview_cancel) { _, _ -> decline() }
       .setPositiveButton(R.string.quickview_open) { _, _ ->
         try {
-          open(activity, file)
+          open()
           onOpened()
         } catch (error: QuickviewException) {
           onError(error)

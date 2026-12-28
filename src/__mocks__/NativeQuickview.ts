@@ -16,6 +16,7 @@ function createEmitter() {
 
 export default {
   preview: jest.fn(),
+  openWebPage: jest.fn(),
   canPreview: jest.fn(),
   download: jest.fn(),
   cancelDownload: jest.fn(),

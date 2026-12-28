@@ -42,6 +42,12 @@ class DownloaderTest {
           "/redirect" -> MockResponse().setResponseCode(302)
             .setHeader("Location", "http://localhost:${server.port}/a.pdf")
           "/missing" -> MockResponse().setResponseCode(404)
+          "/", "/missing.html" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setResponseCode(if (path == "/") 200 else 404).setBody("<p>hi</p>")
+          "/blocked", "/blocked.pdf" -> MockResponse().setHeader("Content-Type", "text/html")
+            .setResponseCode(403).setBody("<p>no</p>")
+          "/export" -> MockResponse().setHeader("Content-Type", "text/html")
+            .setHeader("Content-Disposition", "attachment; filename=\"a.html\"").setBody("<p>hi</p>")
           "/slow" -> MockResponse().setBody("x".repeat(1_000_000))
             .throttleBody(10_000, 50, TimeUnit.MILLISECONDS)
           else -> MockResponse().setHeader("Content-Type", "application/pdf").setBody("hello")
@@ -65,6 +71,21 @@ class DownloaderTest {
   }
 
   private fun codeOf(result: Result<File>) = (result.exceptionOrNull() as? QuickviewException)?.code
+
+  @Test fun tellsWebPagesApartFromFiles() {
+    fun open(path: String, name: String? = null) =
+      get(DownloadRequest("w", url(path), fileName = name, skipWebPages = true))
+
+    // Saved by download() first, which must not hide the page from open().
+    assertTrue(get(DownloadRequest("w", url("/"))).isSuccess)
+    assertEquals(QuickviewException.WEB_PAGE, codeOf(open("/")))
+    assertEquals(QuickviewException.WEB_PAGE, codeOf(open("/blocked")))
+    assertEquals(QuickviewException.HTTP, codeOf(open("/blocked.pdf")))
+    assertEquals(QuickviewException.HTTP, codeOf(open("/missing.html")))
+    assertEquals("a.html", open("/export").getOrThrow().name)
+    assertEquals("page.html", open("/", "page.html").getOrThrow().name)
+    assertEquals("report.pdf", open("/report").getOrThrow().name)
+  }
 
   @Test fun savesTheFileAndNamesItFromTheMimeType() {
     val progress = mutableListOf<Pair<Long, Long>>()

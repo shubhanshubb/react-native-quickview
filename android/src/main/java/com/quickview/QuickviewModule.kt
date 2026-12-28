@@ -63,7 +63,37 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         promise.resolve(null)
       }
       else -> ExternalApps.confirmAndOpen(
-        activity, file,
+        activity, file.name,
+        open = { ExternalApps.open(activity, file) },
+        onOpened = { promise.resolve(null) },
+        onError = { promise.reject(it.code, it.message) }
+      )
+    }
+  }
+
+  override fun openWebPage(options: ReadableMap, promise: Promise) = onMain(promise) {
+    val id = options.getString("id")!!
+    val page = Uri.parse(options.getString("url")!!)
+    val activity = context.currentActivity ?: throw noActivity()
+    val browser = WebPages.inAppBrowser(activity)
+    val externalApp = options.getString("externalApp")
+    when {
+      browser != null -> {
+        WebPages.openInApp(context, activity, page, browser) {
+          if (!invalidated) emitOnClose(Arguments.createMap().apply { putString("id", id) })
+        }
+        promise.resolve(null)
+      }
+      externalApp == "never" -> throw QuickviewException(
+        QuickviewException.UNSUPPORTED, "No installed browser can show $page inside the app"
+      )
+      externalApp == "open" -> {
+        WebPages.openInBrowser(activity, page)
+        promise.resolve(null)
+      }
+      else -> ExternalApps.confirmAndOpen(
+        activity, page.host ?: page.toString(),
+        open = { WebPages.openInBrowser(activity, page) },
         onOpened = { promise.resolve(null) },
         onError = { promise.reject(it.code, it.message) }
       )
@@ -87,7 +117,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
       headers = headers,
       timeout = options.optionalDouble("timeout")?.takeIf { it > 0 },
       maxSize = options.optionalDouble("maxSize")?.takeIf { it > 0 }?.toLong(),
-      useCache = options.getBoolean("useCache")
+      useCache = options.getBoolean("useCache"),
+      skipWebPages = options.getBoolean("skipWebPages")
     )
     downloader.download(
       request,
@@ -101,7 +132,13 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         }
       },
       onDone = { result ->
-        result.fold({ promise.resolve(Uri.fromFile(it).toString()) }, { reject(promise, it) })
+        result.fold({ promise.resolve(Uri.fromFile(it).toString()) }, {
+          if ((it as? QuickviewException)?.code == QuickviewException.WEB_PAGE) {
+            promise.resolve(null)
+          } else {
+            reject(promise, it)
+          }
+        })
       }
     )
   }

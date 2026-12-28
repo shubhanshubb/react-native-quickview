@@ -24,7 +24,7 @@ import QuickviewInterface
   ) {
     onMain(reject) {
       let file = try LocalFile.existing(uri)
-      if PreviewPresenter.isPresenting {
+      if PreviewPresenter.isPresenting || WebPagePresenter.isPresenting {
         throw QuickviewError(.busy, "A preview is already open.")
       }
       guard PreviewPresenter.canPreview(file) else {
@@ -37,6 +37,25 @@ import QuickviewInterface
         from: try Self.topViewController(),
         onPresented: { resolve(nil) },
         onClose: onClose)
+    }
+  }
+
+  public func openWebPage(
+    url: String,
+    onClose: @escaping () -> Void,
+    resolve: @escaping QuickviewResolve,
+    reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      // SFSafariViewController crashes on any other scheme.
+      guard let page = URL(string: url), ["http", "https"].contains(page.scheme?.lowercased()) else {
+        throw QuickviewError(.invalidUri, "Not an http(s) URL: \(url)")
+      }
+      if PreviewPresenter.isPresenting || WebPagePresenter.isPresenting {
+        throw QuickviewError(.busy, "A preview is already open.")
+      }
+      WebPagePresenter.present(
+        page, from: try Self.topViewController(), onPresented: { resolve(nil) }, onClose: onClose)
     }
   }
 
@@ -62,6 +81,7 @@ import QuickviewInterface
     timeout: Double,
     maxSize: Double,
     useCache: Bool,
+    skipWebPages: Bool,
     onProgress: @escaping (Int64, Int64) -> Void,
     resolve: @escaping QuickviewResolve,
     reject: @escaping QuickviewReject
@@ -78,10 +98,12 @@ import QuickviewInterface
       headers: (headers ?? [:]).compactMapValues { $0 as? String },
       timeout: timeout > 0 ? timeout : nil,
       maxSize: maxSize > 0 ? Int64(exactly: maxSize.rounded(.down)) : nil,
-      useCache: useCache)
+      useCache: useCache,
+      skipWebPages: skipWebPages)
     downloader.download(request, progress: onProgress) { result in
       switch result {
       case .success(let file): resolve(file.absoluteString)
+      case .failure(let error) where error.code == .webPage: resolve(nil)
       case .failure(let error): reject(error.code.rawValue, error.message)
       }
     }

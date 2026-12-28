@@ -33,6 +33,7 @@ android {
 
 dependencies {
   implementation "com.facebook.react:react-android"
+  implementation "androidx.browser:browser:1.10.0"
   implementation "androidx.dynamicanimation:dynamicanimation:1.1.0"
   implementation "androidx.recyclerview:recyclerview:1.4.0"
   testImplementation "junit:junit:4.13.2"

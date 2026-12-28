@@ -17,8 +17,11 @@ const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
 const cancelled = () =>
   new QuickViewError('E_CANCELLED', 'The download was cancelled.');
 
-/** Downloads a remote file and returns the file:// URI of the local copy. */
-export async function download(options: DownloadOptions): Promise<string> {
+/** Resolves to null if `skipWebPages` is set and the link is a web page. */
+async function fetchFile(
+  options: DownloadOptions,
+  skipWebPages: boolean
+): Promise<string | null> {
   const { uri, signal, onProgress, timeout } = options;
   if (!isRemote(uri)) {
     throw new QuickViewError('E_INVALID_URI', `Not an http(s) URL: ${uri}`);
@@ -52,9 +55,11 @@ export async function download(options: DownloadOptions): Promise<string> {
       timeout: timeout === undefined ? undefined : timeout / 1000,
       maxSize: options.maxSize,
       useCache: options.cacheFile ?? true,
+      skipWebPages,
     });
     signal?.addEventListener('abort', abort);
-    return await result;
+    // iOS sends undefined when native resolves to nil.
+    return (await result) ?? null;
   } catch (error) {
     throw toQuickViewError(error);
   } finally {
@@ -63,17 +68,29 @@ export async function download(options: DownloadOptions): Promise<string> {
   }
 }
 
-/** Opens a preview. Resolves once it is on screen. */
+/** Downloads a remote file and returns the file:// URI of the local copy. */
+export async function download(options: DownloadOptions): Promise<string> {
+  // Only null when web pages are skipped.
+  return (await fetchFile(options, false)) as string;
+}
+
+/**
+ * Opens a preview. Resolves once it is on screen. Links to web pages open in
+ * the system's in-app browser.
+ */
 export async function open(options: OpenOptions): Promise<void> {
   const { uri, fileName, onClose, onDownloadProgress, downloadOptions } =
     options;
   const localUri = isRemote(uri)
-    ? await download({
-        ...downloadOptions,
-        uri,
-        fileName,
-        onProgress: onDownloadProgress,
-      })
+    ? await fetchFile(
+        {
+          ...downloadOptions,
+          uri,
+          fileName,
+          onProgress: onDownloadProgress,
+        },
+        true
+      )
     : uri;
 
   // The abort may land after the download finished but before we present.
@@ -91,16 +108,21 @@ export async function open(options: OpenOptions): Promise<void> {
       })
     : null;
 
+  const externalApp = options.externalApp ?? 'ask';
   try {
-    await Native.preview({
-      id,
-      uri: localUri,
-      title: options.title ?? fileName,
-      subtitle: options.subtitle,
-      caption: options.caption,
-      externalApp: options.externalApp ?? 'ask',
-      sourceRect: options.sourceRect,
-    });
+    if (localUri === null) {
+      await Native.openWebPage({ id, url: uri, externalApp });
+    } else {
+      await Native.preview({
+        id,
+        uri: localUri,
+        title: options.title ?? fileName,
+        subtitle: options.subtitle,
+        caption: options.caption,
+        externalApp,
+        sourceRect: options.sourceRect,
+      });
+    }
   } catch (error) {
     subscription?.remove();
     throw toQuickViewError(error);
@@ -171,7 +193,8 @@ export async function hasClipboardContent(): Promise<boolean> {
  */
 export async function readClipboard(): Promise<string | null> {
   try {
-    return await Native.readClipboard();
+    // iOS sends undefined when native resolves to nil.
+    return (await Native.readClipboard()) ?? null;
   } catch (error) {
     throw toQuickViewError(error);
   }

@@ -33,7 +33,11 @@ export type SourceRect = {
 };
 
 export type OpenOptions = {
-  /** A file:// URI, an absolute path, or an http(s) URL. */
+  /**
+   * A file:// URI, an absolute path, or an http(s) URL. A link to a web page
+   * opens in the system's in-app browser, without your `headers`. Set
+   * `fileName` to always treat the link as a file.
+   */
   uri: string;
   /** For remote files, the name to save under. Also the title if none is set. */
   fileName?: string;

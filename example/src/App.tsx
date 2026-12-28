@@ -204,6 +204,22 @@ export default function App() {
             onPress={() => setScreen('chat')}
           />
           <Row
+            title="Web page"
+            detail="Opens in the phone's in-app browser"
+            action="Open"
+            result={results.web}
+            onPress={() =>
+              run('web', async () => {
+                await QuickView.open({
+                  uri: 'https://reactnative.dev/',
+                  onClose: () =>
+                    setResult('web', { ok: true, text: 'Closed the page' }),
+                });
+                return 'Opened';
+              })
+            }
+          />
+          <Row
             title="Clipboard"
             detail="Preview a copied file, image, text or link"
             action="Preview"

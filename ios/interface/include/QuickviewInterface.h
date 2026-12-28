@@ -20,6 +20,12 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                 reject:(QuickviewReject)reject 
     NS_SWIFT_NAME(preview(uri:title:sourceRect:onClose:resolve:reject:));
 
+/// Shows an http(s) page in the system's in-app browser.
+- (void)openWebPageWithUrl:(NSString *)url
+                   onClose:(void (^)(void))onClose
+                   resolve:(QuickviewResolve)resolve
+                    reject:(QuickviewReject)reject NS_SWIFT_NAME(openWebPage(url:onClose:resolve:reject:));
+
 - (void)canPreviewWithUri:(NSString *)uri
                  mimeType:(nullable NSString *)mimeType
                   resolve:(QuickviewResolve)resolve
@@ -37,6 +43,7 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                   reject:(QuickviewReject)reject NS_SWIFT_NAME(thumbnail(uri:size:resolve:reject:));
 
 /// `timeout` is in seconds and `maxSize` in bytes. Both are ignored when 0.
+/// With `skipWebPages`, resolves to nil if the link is a web page.
 - (void)downloadWithId:(NSString *)identifier
                    url:(NSString *)url
               fileName:(nullable NSString *)fileName
@@ -44,10 +51,11 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                timeout:(double)timeout
                maxSize:(double)maxSize
               useCache:(BOOL)useCache
+          skipWebPages:(BOOL)skipWebPages
             onProgress:(void (^)(int64_t bytesWritten, int64_t totalBytes))onProgress
                resolve:(QuickviewResolve)resolve
                 reject:(QuickviewReject)reject
-    NS_SWIFT_NAME(download(id:url:fileName:headers:timeout:maxSize:useCache:onProgress:resolve:reject:));
+    NS_SWIFT_NAME(download(id:url:fileName:headers:timeout:maxSize:useCache:skipWebPages:onProgress:resolve:reject:));
 
 - (void)cancelDownloadWithId:(NSString *)identifier NS_SWIFT_NAME(cancelDownload(id:));
 

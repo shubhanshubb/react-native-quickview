@@ -186,11 +186,42 @@ describe('chat and clipboard', () => {
     );
   });
 
-  it('does nothing when the clipboard is empty', async () => {
-    native.readClipboard.mockResolvedValue(null);
-    expect(await QuickView.openClipboard()).toBe(false);
-    expect(native.preview).not.toHaveBeenCalled();
+  it.each([null, undefined])(
+    'opens web pages in the browser (%s)',
+    async (nothing) => {
+      const onClose = jest.fn();
+      native.readClipboard.mockResolvedValue('https://example.com/');
+      native.download.mockResolvedValue(nothing as null);
+      expect(await QuickView.openClipboard({ onClose })).toBe(true);
+      expect(native.download).toHaveBeenCalledWith(
+        expect.objectContaining({ skipWebPages: true })
+      );
+      expect(native.preview).not.toHaveBeenCalled();
+      const options = native.openWebPage.mock.calls[0]![0];
+      expect(options).toMatchObject({
+        url: 'https://example.com/',
+        externalApp: 'ask',
+      });
+      closeEvents.emit({ id: options.id });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('keeps web pages as files in download()', async () => {
+    await QuickView.download({ uri: 'https://example.com/' });
+    expect(native.download).toHaveBeenCalledWith(
+      expect.objectContaining({ skipWebPages: false })
+    );
   });
+
+  it.each([null, undefined])(
+    'does nothing when the clipboard is empty (%s)',
+    async (nothing) => {
+      native.readClipboard.mockResolvedValue(nothing as null);
+      expect(await QuickView.openClipboard()).toBe(false);
+      expect(native.preview).not.toHaveBeenCalled();
+    }
+  );
 
   it('reports the cache size and turns native errors into QuickViewError', async () => {
     native.getCacheSize.mockResolvedValue(2048);

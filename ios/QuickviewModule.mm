@@ -69,6 +69,20 @@ static CGRect rectFrom(id<NSObject> value)
                  reject:rejecter(reject)];
 }
 
+- (void)openWebPage:(JS::NativeQuickview::NativeWebPageOptions &)options
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject
+{
+  NSString *identifier = options.id_();
+  __weak __typeof(self) weakSelf = self;
+  [_impl openWebPageWithUrl:options.url()
+                    onClose:^{
+                      [weakSelf emitOnClose:@{@"id" : identifier}];
+                    }
+                    resolve:resolve
+                     reject:rejecter(reject)];
+}
+
 - (void)canPreview:(NSString *)uri
           mimeType:(NSString *)mimeType
            resolve:(RCTPromiseResolveBlock)resolve
@@ -90,6 +104,7 @@ static CGRect rectFrom(id<NSObject> value)
                 timeout:options.timeout().value_or(0)
                 maxSize:options.maxSize().value_or(0)
                useCache:options.useCache()
+           skipWebPages:options.skipWebPages()
              onProgress:^(int64_t bytesWritten, int64_t totalBytes) {
                [weakSelf emitOnDownloadProgress:@{
                  @"id" : identifier,

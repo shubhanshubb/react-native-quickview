@@ -23,6 +23,8 @@ type Message = {
   time: string;
   text?: string;
   file?: { uri: string; name: string };
+  /** A web page, opened when the message is tapped. */
+  link?: string;
   /** From 0 to 1, while sending. */
   uploaded?: number;
 };
@@ -120,9 +122,12 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         setResult({ ok: false, text: 'Nothing to paste' });
         return;
       }
-      const uri = copied.startsWith('http')
-        ? await QuickView.download({ uri: copied })
-        : copied;
+      const isLink = copied.startsWith('http');
+      const uri = isLink ? await QuickView.download({ uri: copied }) : copied;
+      if (isLink && /\.html?$/i.test(uri)) {
+        add({ mine: true, sender: 'You', text: copied, link: copied });
+        return;
+      }
       send({ uri, name: nameOf(uri) });
     });
 
@@ -169,7 +174,18 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
               />
             )}
             {message.text && (
-              <Text style={[styles.text, { color: theme.ink }]}>
+              <Text
+                accessibilityRole={message.link ? 'link' : 'text'}
+                onPress={
+                  message.link
+                    ? () => run(() => QuickView.open({ uri: message.link! }))
+                    : undefined
+                }
+                style={[
+                  styles.text,
+                  { color: message.link ? theme.accent : theme.ink },
+                ]}
+              >
                 {message.text}
               </Text>
             )}

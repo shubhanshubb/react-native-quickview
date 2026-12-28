@@ -13,5 +13,7 @@ class QuickviewException(val code: String, message: String) : Exception(message)
     const val NO_ACTIVITY = "E_NO_VIEW_CONTROLLER"
     const val TOO_LARGE = "E_TOO_LARGE"
     const val UNSUPPORTED = "E_UNSUPPORTED"
+    /** Internal. Never reaches JS. */
+    const val WEB_PAGE = "E_WEB_PAGE"
   }
 }

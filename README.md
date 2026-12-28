@@ -6,6 +6,7 @@ Native file previews for React Native: QuickLook on iOS, in-app viewers on Andro
 
 - Opens PDFs, images, video, audio and text inside your app. iOS also opens Word, Excel, PowerPoint and iWork files.
 - Grows out of the tapped thumbnail. On Android you can drag it down to close.
+- Opens links to web pages in the phone's in-app browser.
 - Downloads remote files with progress, cancellation, a size limit and a cache.
 - Made for chat apps too: thumbnails, sender and caption, and previews of pasted files.
 - No JavaScript renderers and no third-party JavaScript dependencies.
@@ -60,13 +61,13 @@ Pass an `AbortController` signal to cancel a download.
 
 | Option | Description |
 | --- | --- |
-| `uri` | An `http(s)` URL, a `file://` URI or an absolute path |
+| `uri` | An `http(s)` URL of a file or [web page](#web-links), a `file://` URI or an absolute path |
 | `fileName` | The name to save a remote file under. Also the title, if you don't set one |
 | `title` | Shown instead of the file name |
 | `subtitle` | Shown under the title, such as "Asha, 2:41 PM". Android only |
 | `caption` | Shown below the file, such as the message it came with. Android only |
 | `sourceRect` | Where the tapped thumbnail is, from `measureInWindow`. The preview grows out of it |
-| `externalApp` | For files that can't be previewed in the app: `'ask'` the user before opening another app (default), `'open'` it right away, or `'never'`. Android only. On iOS these files fail with `E_UNSUPPORTED` |
+| `externalApp` | For files that can't be previewed in the app: `'ask'` the user before opening another app (default), `'open'` it right away, or `'never'`. Android only. On iOS these files fail with `E_UNSUPPORTED`. Also used for web pages if no browser can show them inside the app |
 | `onClose` | Called when the preview closes. Not called for files opened in another app |
 | `onDownloadProgress` | `{ progress, bytesWritten, totalBytes }` for remote files |
 | `downloadOptions` | `headers`, `timeout`, `maxSize`, `cacheFile` and `signal` for remote files |
@@ -90,6 +91,15 @@ const onPress = () =>
 `example/src/ChatScreen.tsx` is a complete chat screen, with upload progress and pasted files.
 
 Call `openClipboard()` and `readClipboard()` only when the user taps something. iOS may ask them for permission, and Android tells them the clipboard was read.
+
+### Web links
+
+`open()` and `openClipboard()` accept any `http(s)` link:
+
+- **A link to a file** is downloaded and previewed.
+- **A link to a web page** opens inside your app, in Safari's in-app view on iOS or a Chrome Custom Tab on Android. `onClose` works here too.
+
+The server's response decides which one it is. Set `fileName` to always treat a link as a file. Pages open without your `headers`, and `title`, `subtitle`, `caption` and `sourceRect` don't apply to them. `download()` always saves what the link returns, including a page's HTML.
 
 ### Your own "Clear downloads" button
 

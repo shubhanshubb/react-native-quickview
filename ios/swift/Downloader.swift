@@ -10,6 +10,8 @@ struct DownloadRequest {
   /// Bytes. nil means no limit.
   var maxSize: Int64?
   var useCache = true
+  /// Fail with .webPage instead of saving a web page.
+  var skipWebPages = false
 }
 
 final class Downloader: NSObject, URLSessionDownloadDelegate {
@@ -141,6 +143,10 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
     guard let job = jobs[downloadTask.taskIdentifier], job.result == nil else {
       return
     }
+    if job.request.skipWebPages, WebPage.isPage(downloadTask.response, for: job.request) {
+      job.stop(.webPage)
+      return
+    }
     if let maxSize = job.request.maxSize, max(totalBytesWritten, totalBytesExpectedToWrite) > maxSize {
       job.stop(tooLarge(maxSize))
       return
@@ -175,6 +181,10 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
   }
 
   private func finish(_ request: DownloadRequest, response: URLResponse?, location: URL) -> Result<URL, QuickviewError> {
+    let isPage = WebPage.isPage(response, for: request)
+    if request.skipWebPages, isPage {
+      return .failure(.webPage)
+    }
     if let status = (response as? HTTPURLResponse)?.statusCode, !(200...299).contains(status) {
       return .failure(QuickviewError(.http, "The server responded with status \(status)."))
     }
@@ -184,7 +194,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
         return .failure(tooLarge(maxSize))
       }
       let name = Self.fileName(for: request, response: response)
-      return .success(try DownloadCache.store(location, named: name, for: request))
+      return .success(try DownloadCache.store(location, named: name, for: request, webPage: isPage))
     } catch {
       return .failure(QuickviewError(.io, error.localizedDescription))
     }
