@@ -69,6 +69,33 @@ static CGRect rectFrom(id<NSObject> value)
                  reject:rejecter(reject)];
 }
 
+- (void)openGallery:(NSString *)identifier
+              files:(NSArray *)files
+              index:(double)index
+         sourceRect:(NSDictionary *)sourceRect
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject
+{
+  __weak __typeof(self) weakSelf = self;
+  [_impl openGalleryWithId:identifier
+      files:files
+      index:(NSInteger)index
+      sourceRect:rectFrom(sourceRect)
+      onIndexChange:^(NSInteger current) {
+        [weakSelf emitOnIndexChange:@{@"id" : identifier, @"index" : @(current)}];
+      }
+      onClose:^{
+        [weakSelf emitOnClose:@{@"id" : identifier}];
+      }
+      resolve:resolve
+      reject:rejecter(reject)];
+}
+
+- (void)setGalleryFile:(NSString *)identifier index:(double)index uri:(NSString *)uri
+{
+  [_impl setGalleryFileWithId:identifier index:(NSInteger)index uri:uri];
+}
+
 - (void)openWebPage:(JS::NativeQuickview::NativeWebPageOptions &)options
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject

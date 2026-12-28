@@ -2,9 +2,12 @@
 
 Native file previews for React Native: QuickLook on iOS, in-app viewers on Android
 
-> **Beta.** Versions 0.1.x are a beta, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
+> **Beta.** Versions 0.x are a beta, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
+
+![A PDF on iOS, a video on Android, a preview embedded in a screen, and thumbnails in a chat](https://raw.githubusercontent.com/shubhanshubb/react-native-quickview/main/docs/screenshots/overview.png)
 
 - Opens PDFs, images, video, audio and text inside your app. iOS also opens Word, Excel, PowerPoint and iWork files.
+- Shows one file, a gallery to swipe through, or a preview embedded in your own screen.
 - Grows out of the tapped thumbnail. On Android you can drag it down to close.
 - Plays video in a native player, so your screen needs no modal or video component.
 - Opens links to web pages in the phone's in-app browser.
@@ -182,6 +185,7 @@ try {
 | Method                                                                                  | Result                                                                                                                                 |
 | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `open(options)`                                                                         | Resolves once the preview is on screen                                                                                                 |
+| `openGallery({ files, index })`                                                         | Previews several files, with swiping between them. See [Gallery](#gallery)                                                             |
 | `canPreview({ uri, mimeType })`                                                         | Whether this file type can be previewed inside the app                                                                                 |
 | `download({ uri, fileName, headers, timeout, maxSize, cacheFile, signal, onProgress })` | The `file://` URI of the local copy                                                                                                    |
 | `share({ uri })`                                                                        | Opens the share sheet. On iOS, `false` if the user dismissed it. Android doesn't report that, so it is always `true`. Local files only |
@@ -208,6 +212,48 @@ Pass an `AbortController` signal to cancel a download.
 | `onClose`            | Called when the preview closes. Not called for files opened in another app                                                                                                                                                                                                |
 | `onDownloadProgress` | `{ progress, bytesWritten, totalBytes }` for remote files                                                                                                                                                                                                                 |
 | `downloadOptions`    | `headers`, `timeout`, `maxSize`, `cacheFile` and `signal` for remote files                                                                                                                                                                                                |
+
+### Gallery
+
+```jsx
+await QuickView.openGallery({
+  files: [
+    { uri: 'https://example.com/photo.jpg', title: 'Photo' },
+    { uri: 'https://example.com/clip.mp4' },
+    { uri: 'https://example.com/report.pdf' },
+  ],
+  index: 0,
+  onIndexChange: (index) => console.log('Now showing', index),
+  onError: (error, index) => console.log(index, error.code),
+  onClose: () => console.log('Closed'),
+});
+```
+
+- **Files:** each one takes `uri`, `fileName`, `title`, and on Android `subtitle` and `caption`. Types can be mixed.
+- **Options:** `sourceRect`, `downloadOptions`, and the callbacks above.
+- **Downloads:** the first file is downloaded before the gallery opens, and if that fails `openGallery()` rejects. The others are downloaded when the user is one file away. If one of those fails, its page says so, `onError` is called, and it is tried again on the next visit.
+- **Videos** don't start by themselves on Android.
+- **Files Android can't show**, such as Word, get a page that says so. Galleries never open another app.
+
+### Embedded in your own screen
+
+```jsx
+import { QuickViewEmbed } from 'react-native-quickview';
+
+<QuickViewEmbed
+  uri="https://example.com/report.pdf"
+  style={{ height: 420, borderRadius: 16 }}
+  onLoad={() => console.log('Loaded')}
+  onError={(error) => console.log(error.code)}
+/>;
+```
+
+It needs a size, such as `flex: 1` or a height. It also takes `fileName`, `downloadOptions` and `onDownloadProgress`, and shows a spinner while downloading.
+
+- **Errors:** the view stays empty and calls `onError`, so you can show your own message. On Android, Word and Excel files fail with `E_UNSUPPORTED`. Web pages fail with it on both platforms.
+- **`onLoad` on iOS** is called when QuickLook gets the file, which can be a moment before it is drawn.
+- **Inside a `ScrollView`:** dragging a PDF or long text scrolls the file, not your screen. Leave some space around it.
+- **In lists and chats,** use [`QuickViewThumbnail`](#video-thumbnails) or `getThumbnail()` instead. A full viewer in every row makes scrolling slow.
 
 ### In a chat
 
@@ -351,6 +397,8 @@ We opened one sample file of each type in the real viewer and checked a screensh
 | iOS 27.3   | **iPhone 17 Pro**, release build | 63 of the 64 types tested displayed. `avi` did not. All 18 checks of downloads, errors, thumbnails and the cache passed |
 | iOS 27.3   | iPhone 17 simulator              | 62 of the 64 types tested displayed. `avi` and `vtt` did not                                                            |
 | Android 16 | Emulator                         | All 70 types displayed                                                                                                  |
+
+The gallery and the embedded view have been tested in the iOS simulator and the Android emulator only.
 
 Not tested on iOS yet: `dng`, `xls`, `ppt`, `pages`, `numbers` and `key`.
 

@@ -7,12 +7,14 @@ import {
   hasClipboardContent,
   open,
   openClipboard,
+  openGallery,
   readClipboard,
   share,
 } from './api';
 
 const QuickView = {
   open,
+  openGallery,
   canPreview,
   download,
   share,
@@ -29,12 +31,15 @@ export {
   QuickViewThumbnail,
   type QuickViewThumbnailProps,
 } from './QuickViewThumbnail';
+export { QuickViewEmbed, type QuickViewEmbedProps } from './QuickViewEmbed';
 export { QuickViewError, type QuickViewErrorCode } from './errors';
 export type {
   CanPreviewOptions,
   DownloadOptions,
   DownloadProgress,
+  GalleryFile,
   OpenClipboardOptions,
+  OpenGalleryOptions,
   OpenOptions,
   ShareOptions,
   SourceRect,

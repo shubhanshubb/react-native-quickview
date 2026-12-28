@@ -4,6 +4,12 @@
 
 The public release.
 
+## 0.2.0 (December 2026)
+
+- `openGallery()`: several files in one preview, with swiping between them. Remote files are downloaded as the user gets near them
+- `QuickViewEmbed`: a preview inside your own screen, at the size you give it
+- README: screenshots
+
 ## 0.1.1 (December 2026)
 
 - The README now says that 0.1.x is a beta. No code changes

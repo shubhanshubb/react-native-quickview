@@ -15,6 +15,7 @@ import QuickView, {
 } from 'react-native-quickview';
 import { ChatScreen } from './ChatScreen';
 import { ClipboardCard } from './ClipboardCard';
+import { DocumentScreen } from './DocumentScreen';
 import { describeError } from './describeError';
 import { formatBytes } from './formatBytes';
 import { HAS_SAMPLE_SERVER, SERVER } from './server';
@@ -24,18 +25,18 @@ import { Button, ResultText, Row, Section, type Result } from './ui';
 import { useTheme } from './theme';
 
 const FILES: SampleFile[] = [
-  file('report.pdf', 'PDF', 'text', '#D6453D'),
-  file('letter.docx', 'Word', 'text', '#2B6CD4'),
-  file('letter.rtf', 'Rich text', 'text', '#7A5CC7'),
-  file('gradient.png', 'Image', 'image', '#3E8FB0'),
-  file('tone.wav', 'Audio', 'audio', '#D9762B'),
-  file('table.csv', 'Table', 'table', '#2E9A66'),
-  file('data.json', 'JSON', 'code', '#B78A12'),
-  file('clip.mp4', 'Video', 'image', '#7A5CC7'),
+  file('report.pdf', 'PDF', 'pdf'),
+  file('letter.docx', 'Word', 'docx'),
+  file('letter.rtf', 'Rich text', 'rtf'),
+  file('gradient.png', 'Image', 'png'),
+  file('tone.wav', 'Audio', 'wav'),
+  file('table.csv', 'Table', 'csv'),
+  file('data.json', 'JSON', 'json'),
+  file('clip.mp4', 'Video', 'mp4'),
   // GitHub doesn't say what a file without an extension is.
   HAS_SAMPLE_SERVER
-    ? file('no-extension', 'PDF, no suffix', 'text', '#D6453D')
-    : file('notes.txt', 'Text', 'text', '#5B6B7A'),
+    ? file('no-extension', 'PDF, no suffix', 'pdf')
+    : file('notes.txt', 'Text', 'txt'),
 ];
 
 const TYPES = [
@@ -53,10 +54,9 @@ const TYPES = [
 function file(
   path: string,
   detail: string,
-  kind: SampleFile['kind'],
-  tint: string
+  icon: SampleFile['icon']
 ): SampleFile {
-  return { path, name: path, detail, kind, tint };
+  return { path, name: path, detail, icon };
 }
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
@@ -70,7 +70,9 @@ export default function App() {
   const [types, setTypes] = useState<Record<string, boolean> | null>(null);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [controller, setController] = useState<AbortController | null>(null);
-  const [screen, setScreen] = useState<'home' | 'chat' | 'storage'>('home');
+  const [screen, setScreen] = useState<
+    'home' | 'chat' | 'storage' | 'document'
+  >('home');
   const [stored, setStored] = useState(0);
   const downloading = controller !== null;
 
@@ -129,6 +131,36 @@ export default function App() {
     }
   };
 
+  const openGallery = () =>
+    run('gallery', async () => {
+      let last = 0;
+      await QuickView.openGallery({
+        files: [
+          'gradient.png',
+          'clip.mp4',
+          'report.pdf',
+          'missing.pdf',
+          'letter.docx',
+          'data.json',
+        ].map((path) => ({
+          uri: `${SERVER}/${path}`,
+          title: path,
+          caption: path === 'gradient.png' ? 'Swipe for more files' : undefined,
+        })),
+        onIndexChange: (index) => {
+          last = index;
+        },
+        onError: (error, index) =>
+          console.log(`Gallery file ${index + 1}: ${error.code}`),
+        onClose: () =>
+          setResult('gallery', {
+            ok: true,
+            text: `Closed on file ${last + 1} of 6`,
+          }),
+      });
+      return 'Opened';
+    });
+
   const downloadLargeFile = async () => {
     const next = new AbortController();
     setController(next);
@@ -159,6 +191,9 @@ export default function App() {
 
   if (screen === 'chat') {
     return <ChatScreen onBack={() => setScreen('home')} />;
+  }
+  if (screen === 'document') {
+    return <DocumentScreen onBack={() => setScreen('home')} />;
   }
   if (screen === 'storage') {
     return <StorageScreen onBack={() => setScreen('home')} />;
@@ -206,6 +241,19 @@ export default function App() {
             detail="Thumbnails, uploads and pasted files"
             action="Open"
             onPress={() => setScreen('chat')}
+          />
+          <Row
+            title="Gallery"
+            detail="Six files, with swiping between them"
+            action="Open"
+            result={results.gallery}
+            onPress={openGallery}
+          />
+          <Row
+            title="Document screen"
+            detail="A preview embedded in the app's own screen"
+            action="Open"
+            onPress={() => setScreen('document')}
           />
           <Row
             title="Web page"

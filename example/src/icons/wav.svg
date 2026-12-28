@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="66" height="84" viewBox="0 0 66 84">
+  <path d="M7 1h36l22 22v54a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z" fill="#fff" stroke="#C3CCD4"/>
+  <g transform="translate(5.9 11.5) scale(.82)"><path d="M14 30v6M22 24v18M30 17v32M38 25v16M46 20v26M53.5 30v6" stroke="#CF5A17" stroke-width="4.2" stroke-linecap="round"/></g>
+  <path d="M43 1l22 22H48a5 5 0 0 1-5-5z" fill="#DCE3E9" stroke="#C3CCD4" stroke-linejoin="round"/>
+  <path d="M1 57h64v20a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6z" fill="#CF5A17"/>
+  <text x="33" y="75.5" text-anchor="middle" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="800" letter-spacing=".5" fill="#fff">WAV</text>
+</svg>

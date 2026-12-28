@@ -28,6 +28,19 @@ export type NativePreviewOptions = {
   sourceRect?: CodegenTypes.UnsafeObject;
 };
 
+export type NativeGalleryFile = {
+  /** Remote files are passed as they are, and set with setGalleryFile later. */
+  uri: string;
+  title?: string;
+  subtitle?: string;
+  caption?: string;
+};
+
+export type NativeIndexEvent = {
+  id: string;
+  index: number;
+};
+
 export type NativeWebPageOptions = {
   id: string;
   url: string;
@@ -47,6 +60,15 @@ export type NativeCloseEvent = {
 
 export interface Spec extends TurboModule {
   preview(options: NativePreviewOptions): Promise<void>;
+  /** The file at `index` must be local. */
+  openGallery(
+    id: string,
+    files: Array<NativeGalleryFile>,
+    index: number,
+    sourceRect: CodegenTypes.UnsafeObject | null
+  ): Promise<void>;
+  /** A downloaded file, or null if it can't be shown. */
+  setGalleryFile(id: string, index: number, uri: string | null): void;
   canPreview(uri: string, mimeType: string | null): Promise<boolean>;
   openWebPage(options: NativeWebPageOptions): Promise<void>;
   download(options: NativeDownloadOptions): Promise<string | null>;
@@ -61,6 +83,7 @@ export interface Spec extends TurboModule {
   getThumbnail(uri: string, width: number, height: number): Promise<string>;
 
   readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeProgressEvent>;
+  readonly onIndexChange: CodegenTypes.EventEmitter<NativeIndexEvent>;
   readonly onClose: CodegenTypes.EventEmitter<NativeCloseEvent>;
 }
 

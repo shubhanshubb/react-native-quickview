@@ -7,6 +7,7 @@ jest.mock('../NativeQuickview');
 type Emitter = { emit: (event: unknown) => void; count: () => number };
 const native = jest.mocked(Native);
 const progressEvents = Native.onDownloadProgress as unknown as Emitter;
+const indexEvents = Native.onIndexChange as unknown as Emitter;
 const closeEvents = Native.onClose as unknown as Emitter;
 
 const REMOTE = 'https://example.com/a.pdf';
@@ -96,6 +97,107 @@ describe('open', () => {
     expect(native.preview).toHaveBeenCalledWith(
       expect.objectContaining({ uri: LOCAL, title: 'A.pdf' })
     );
+  });
+
+  describe('openGallery', () => {
+    const remote = (name: string) => ({ uri: `https://example.com/${name}` });
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+      native.openGallery.mockResolvedValue(undefined);
+      native.download.mockImplementation(async (options: { url: string }) =>
+        options.url.replace('https://example.com', 'file:///cache')
+      );
+    });
+
+    const urls = () =>
+      native.download.mock.calls.map(
+        ([options]) => (options as { url: string }).url
+      );
+    const idOfGallery = () => native.openGallery.mock.calls[0]![0];
+
+    it('opens with the first file, and downloads only the ones next to it', async () => {
+      await QuickView.openGallery({
+        files: ['a', 'b', 'c', 'd', 'e'].map((n) => remote(`${n}.pdf`)),
+        index: 1,
+      });
+      expect(native.openGallery).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.arrayContaining([
+          expect.objectContaining({ uri: 'file:///cache/b.pdf' }),
+        ]),
+        1,
+        null
+      );
+      await flush();
+      expect(urls().sort()).toEqual([
+        'https://example.com/a.pdf',
+        'https://example.com/b.pdf',
+        'https://example.com/c.pdf',
+      ]);
+      expect(native.setGalleryFile).toHaveBeenCalledWith(
+        idOfGallery(),
+        2,
+        'file:///cache/c.pdf'
+      );
+      closeEvents.emit({ id: idOfGallery() });
+    });
+
+    it('reports a failed file, and tries it again on the next visit', async () => {
+      const onError = jest.fn();
+      const onIndexChange = jest.fn();
+      native.download.mockRejectedValue({ code: 'E_HTTP', message: 'x' });
+      await QuickView.openGallery({
+        files: [{ uri: '/local.png' }, remote('b.pdf')],
+        onError,
+        onIndexChange,
+      });
+      await flush();
+      const id = idOfGallery();
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'E_HTTP' }),
+        1
+      );
+      expect(native.setGalleryFile).toHaveBeenCalledWith(id, 1, null);
+
+      const before = native.download.mock.calls.length;
+      indexEvents.emit({ id, index: 1 });
+      await flush();
+      expect(native.download).toHaveBeenCalledTimes(before + 1);
+      expect(onIndexChange).toHaveBeenCalledTimes(1);
+      expect(onIndexChange).toHaveBeenCalledWith(1);
+      closeEvents.emit({ id });
+    });
+
+    it('stops downloads and listening when it is closed', async () => {
+      const onClose = jest.fn();
+      const onError = jest.fn();
+      const listening = closeEvents.count();
+      native.download.mockImplementation(
+        () => new Promise((_, reject) => (rejectDownload = reject))
+      );
+      let rejectDownload: (error: unknown) => void = () => {};
+      await QuickView.openGallery({
+        files: [{ uri: '/local.png' }, remote('b.pdf')],
+        onClose,
+        onError,
+      });
+      closeEvents.emit({ id: idOfGallery() });
+      expect(native.cancelDownload).toHaveBeenCalledTimes(1);
+      rejectDownload({ code: 'E_CANCELLED', message: 'x' });
+      await flush();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onError).not.toHaveBeenCalled();
+      expect(native.setGalleryFile).not.toHaveBeenCalled();
+      expect(closeEvents.count()).toBe(listening);
+    });
+
+    it('rejects when there is no file at the index', async () => {
+      await expect(QuickView.openGallery({ files: [] })).rejects.toMatchObject({
+        code: 'E_INVALID_URI',
+      });
+      expect(native.openGallery).not.toHaveBeenCalled();
+    });
   });
 
   it('passes a content:// URI from a picker to native as it is', async () => {
