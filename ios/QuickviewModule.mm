@@ -93,6 +93,11 @@ static CGRect rectFrom(id<NSObject> value)
       reject:rejecter(reject)];
 }
 
+- (void)addGalleryFiles:(NSString *)identifier files:(NSArray *)files
+{
+  [_impl addGalleryFilesWithId:identifier files:files];
+}
+
 - (void)setGalleryFile:(NSString *)identifier index:(double)index uri:(NSString *)uri
 {
   [_impl setGalleryFileWithId:identifier index:(NSInteger)index uri:uri];

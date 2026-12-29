@@ -114,7 +114,13 @@ using namespace facebook::react;
       @"video" : @(file.video),
     }];
   }
-  [_impl showWithFiles:files headers:headers];
+  NSMutableArray<NSDictionary<NSString *, id> *> *dates = [NSMutableArray new];
+  for (const auto &date : next.dates) {
+    [dates addObject:@{@"index" : @(date.index), @"title" : RCTNSStringFromString(date.title)}];
+  }
+  [_impl setDates:dates];
+  _impl.showsScrollBar = next.showScrollBar;
+  [_impl showWithFiles:files count:next.fileCount headers:headers];
 
   [super updateProps:props oldProps:oldProps];
 }

@@ -24,6 +24,17 @@ final class PreviewItem: NSObject, QLPreviewItem {
     previewItemURL = url
     previewItemTitle = title
   }
+
+  /// `file` is NativeGalleryFile from NativeQuickview.ts.
+  convenience init(_ file: [String: Any]) {
+    let uri = file["uri"] as? String ?? ""
+    let isRemote = ["http", "https"].contains(URL(string: uri)?.scheme?.lowercased())
+    self.init(
+      url: isRemote ? nil : (try? LocalFile.existing(uri)) ?? PreviewItem.unavailable,
+      title: file["title"] as? String,
+      image: file["image"] as? String ?? "",
+      label: file["label"] as? String ?? "")
+  }
 }
 
 /// Shows files in QLPreviewController. Main thread only.
@@ -36,7 +47,9 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
 
   static var isPresenting: Bool { active != nil }
 
-  private let items: [PreviewItem]
+  private var items: [PreviewItem]
+  /// QuickLook doesn't know yet that there are more files.
+  private var hasNewItems = false
   private let id: String?
   private let firstIndex: Int
   /// What QuickLook got for each item, because it asks for the next ones early.
@@ -90,7 +103,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     var current = index
     presenter.indexObservation = preview.observe(\.currentPreviewItemIndex) { [weak presenter] preview, _ in
       let next = preview.currentPreviewItemIndex
-      guard next != current, items.indices.contains(next) else { return }
+      guard next != current, presenter?.items.indices.contains(next) == true else { return }
       current = next
       presenter?.refreshWhenSettled()
       presenter?.strip?.select(next)
@@ -99,6 +112,14 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     }
     if thumbnails { presenter.addStrip(to: preview, selected: index) }
     controller.present(preview, animated: true, completion: onPresented)
+  }
+
+  static func add(_ items: [PreviewItem], id: String) {
+    guard let presenter = active, presenter.id == id, !items.isEmpty else { return }
+    presenter.items += items
+    presenter.hasNewItems = true
+    presenter.strip?.add(items)
+    presenter.refreshWhenSettled()
   }
 
   static func setFile(_ file: URL, at index: Int, id: String) {
@@ -116,8 +137,8 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     strip.translatesAutoresizingMaskIntoConstraints = false
     preview.view.addSubview(strip)
     NSLayoutConstraint.activate([
-      strip.leadingAnchor.constraint(equalTo: preview.view.leadingAnchor),
-      strip.trailingAnchor.constraint(equalTo: preview.view.trailingAnchor),
+      strip.leadingAnchor.constraint(equalTo: preview.view.leadingAnchor, constant: 12),
+      strip.trailingAnchor.constraint(equalTo: preview.view.trailingAnchor, constant: -12),
       strip.heightAnchor.constraint(equalToConstant: ThumbnailStrip.height),
       // Above QuickLook's own buttons.
       strip.bottomAnchor.constraint(equalTo: preview.view.safeAreaLayoutGuide.bottomAnchor, constant: -64),
@@ -167,6 +188,13 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
         return
       }
       let index = preview.currentPreviewItemIndex
+      if self.hasNewItems {
+        self.hasNewItems = false
+        self.served = [:]
+        preview.reloadData()
+        if preview.currentPreviewItemIndex != index { preview.currentPreviewItemIndex = index }
+        return
+      }
       guard self.items.indices.contains(index), let used = self.served[index],
         used != self.items[index].previewItemURL
       else { return }
@@ -208,7 +236,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
 
   /// QuickLook zooms out of this view, and back into it on close.
   func previewController(_ controller: QLPreviewController, transitionViewFor item: QLPreviewItem) -> UIView? {
-    if let grid { return grid.tile(at: controller.currentPreviewItemIndex) }
+    if let grid { return grid.galleryTile(at: controller.currentPreviewItemIndex) }
     // The thumbnail belongs to the first file only.
     guard controller.currentPreviewItemIndex == firstIndex, sourceView?.window != nil else { return nil }
     return sourceView

@@ -112,17 +112,28 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
       )
       session.grid = GridView.takeOrigin(first, sourceRect)
       options.forEachIndexed { position, item ->
-        val uri = item.getString("uri")!!
-        // JavaScript downloads remote files, and passes them to setGalleryFile.
-        if (position != first && !uri.startsWith("http", ignoreCase = true)) {
-          if (ContentFiles.isContent(uri)) {
-            background.execute { setFile(session, position, uri) }
-          } else {
-            session.setFile(position, runCatching { localFile(uri) }.getOrNull())
-          }
-        }
+        if (position != first) loadLocal(session, position, item.getString("uri")!!)
       }
       start(session, activity, sourceRect)
+    }
+  }
+
+  override fun addGalleryFiles(id: String, files: ReadableArray) {
+    val options = List(files.size()) { files.getMap(it)!! }
+    UiThreadUtil.runOnUiThread {
+      val session = PreviewSession.current?.takeIf { it.id == id } ?: return@runOnUiThread
+      val first = session.add(options.map { previewItem(it, null) })
+      options.forEachIndexed { position, item -> loadLocal(session, first + position, item.getString("uri")!!) }
+    }
+  }
+
+  /** JavaScript downloads remote files, and passes them to setGalleryFile. */
+  private fun loadLocal(session: PreviewSession, position: Int, uri: String) {
+    if (uri.startsWith("http", ignoreCase = true)) return
+    if (ContentFiles.isContent(uri)) {
+      background.execute { setFile(session, position, uri) }
+    } else {
+      session.setFile(position, runCatching { localFile(uri) }.getOrNull())
     }
   }
 
@@ -151,6 +162,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
 
   private fun start(session: PreviewSession, activity: Activity, sourceRect: ReadableMap?) {
     PreviewSession.current = session
+    session.onVisibleChange = AppTimers(context)::keepRunning
     try {
       activity.startActivity(QuickviewActivity.intent(activity, sourceRect))
     } catch (error: RuntimeException) {

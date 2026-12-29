@@ -58,17 +58,8 @@ import QuickviewInterface
       if PreviewPresenter.isPresenting || WebPagePresenter.isPresenting {
         throw QuickviewError(.busy, "A preview is already open.")
       }
-      let items = files.map { file in
-        let uri = file["uri"] as? String ?? ""
-        let isRemote = ["http", "https"].contains(URL(string: uri)?.scheme?.lowercased())
-        return PreviewItem(
-          url: isRemote ? nil : (try? LocalFile.existing(uri)) ?? PreviewItem.unavailable,
-          title: file["title"] as? String,
-          image: file["image"] as? String ?? "",
-          label: file["label"] as? String ?? "")
-      }
       PreviewPresenter.present(
-        items,
+        files.map(PreviewItem.init),
         id: id,
         index: index,
         sourceRect: sourceRect,
@@ -77,6 +68,12 @@ import QuickviewInterface
         onIndexChange: onIndexChange,
         onPresented: { resolve(nil) },
         onClose: onClose)
+    }
+  }
+
+  public func addGalleryFiles(id: String, files: [[String: Any]]) {
+    DispatchQueue.main.async {
+      PreviewPresenter.add(files.map(PreviewItem.init), id: id)
     }
   }
 

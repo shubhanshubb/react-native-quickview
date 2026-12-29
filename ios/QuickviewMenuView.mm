@@ -74,6 +74,7 @@ using namespace facebook::react;
       @"group" : @(entry.group),
     }];
   }
+  _impl.opensOnPress = next.opensOnPress;
   [_impl setMenu:menu];
   [super updateProps:props oldProps:oldProps];
 }

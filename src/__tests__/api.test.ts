@@ -144,6 +144,33 @@ describe('open', () => {
       closeEvents.emit({ id: idOfGallery() });
     });
 
+    it('asks for more files near the end, until there are none', async () => {
+      const pages = [[remote('c.pdf'), remote('d.pdf')], []];
+      const onEndReached = jest.fn(async () => pages.shift() ?? []);
+      await QuickView.openGallery({
+        files: [remote('a.pdf'), remote('b.pdf')],
+        onEndReached,
+      });
+      await flush();
+      const id = idOfGallery();
+      expect(native.addGalleryFiles).toHaveBeenCalledTimes(1);
+      expect(native.addGalleryFiles).toHaveBeenCalledWith(id, [
+        expect.objectContaining({ uri: 'https://example.com/c.pdf' }),
+        expect.objectContaining({ uri: 'https://example.com/d.pdf' }),
+      ]);
+      expect(onEndReached).toHaveBeenCalledTimes(2);
+
+      indexEvents.emit({ id, index: 2 });
+      await flush();
+      expect(onEndReached).toHaveBeenCalledTimes(2);
+      expect(native.setGalleryFile).toHaveBeenCalledWith(
+        id,
+        3,
+        'file:///cache/d.pdf'
+      );
+      closeEvents.emit({ id });
+    });
+
     it('reports a failed file, and tries it again on the next visit', async () => {
       const onError = jest.fn();
       const onIndexChange = jest.fn();

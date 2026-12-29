@@ -99,7 +99,7 @@ class QuickviewActivity : AppCompatActivity() {
       // Don't let the sound run on during the closing animation.
       pager.current?.pause()
       // Shrink into the tile of the file that is showing now.
-      session.grid?.let { grid -> frame.source = grid.get()?.rectOf(pager.index) }
+      session.grid?.let { grid -> frame.source = grid.get()?.galleryRect(pager.index) }
       session.close()
     }
     frame.onClosed = {
@@ -127,8 +127,25 @@ class QuickviewActivity : AppCompatActivity() {
       if (it == pager.index) showBars()
     }
 
+    session.onItemsAdded = { first, count ->
+      pager.adapter?.notifyItemRangeInserted(first, count)
+      strip?.adapter?.notifyItemRangeInserted(first, count)
+      // The number of files is in the title.
+      if (chromeVisible) showBars()
+    }
+
     frame.open(animated = savedInstanceState == null)
     session.onShown()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    if (::session.isInitialized) session.onVisibleChange?.invoke(true)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (::session.isInitialized) session.onVisibleChange?.invoke(false)
   }
 
   override fun onPause() {

@@ -30,6 +30,10 @@ import kotlin.math.max
 class GridView(context: ThemedReactContext) : HostView(context) {
   // Set by the view manager. Applied together in commit().
   var files = emptyList<GridItem>()
+  /** All files, also the ones that the filter hides. */
+  var fileCount = 0
+  var showsScrollBar = true
+  var dates = emptyList<GridDate>()
   var headers = emptyMap<String, String>()
   var layout = GridArrangement.GRID
   var requestedColumns = 3
@@ -52,6 +56,8 @@ class GridView(context: ThemedReactContext) : HostView(context) {
   private val manager = GridLayoutManager()
   private val tiles = Tiles()
   private val list = PinchList()
+  private val dateLabels = GridDates(list, manager)
+  private val thumb = ScrollThumb(list)
   private val chips = LinearLayout(context).apply { setPadding(dp(8), 0, dp(8), 0) }
   private val filterBar = HorizontalScrollView(context).apply {
     isHorizontalScrollBarEnabled = false
@@ -85,6 +91,10 @@ class GridView(context: ThemedReactContext) : HostView(context) {
 
   fun commit() {
     images.headers = headers
+    thumb.color = ink
+    thumb.enabled = showsScrollBar
+    dateLabels.hidden = layout == GridArrangement.LIST
+    dateLabels.dates = dates
     val style = TileStyle(
       tileColor ?: soft, ink, muted, cornerRadius * density, isList = layout == GridArrangement.LIST
     )
@@ -107,13 +117,13 @@ class GridView(context: ThemedReactContext) : HostView(context) {
         override fun areItemsTheSame(from: Int, to: Int) = old[from].uri == next[to].uri && old[from].copy == next[to].copy
         override fun areContentsTheSame(from: Int, to: Int) = old[from] == next[to]
       }, false)
-      if (next.size < endCount) endCount = 0
       shown = next
       changes.dispatchUpdatesTo(tiles)
       // Another filter starts at its first file.
       if (shownFilters != null && shownFilters?.second != selectedFilter) list.scrollToPosition(0)
     }
     if (shownFilters != filters to selectedFilter) showFilters()
+    if (fileCount < endCount) endCount = 0
     post(::checkEnd)
   }
 
@@ -170,14 +180,20 @@ class GridView(context: ThemedReactContext) : HostView(context) {
   }
 
   private fun checkEnd() {
-    if (shown.isEmpty() || shown.size == endCount || list.height == 0 || manager.itemCount != shown.size) return
-    if (manager.remaining < list.height) {
-      endCount = shown.size
-      emit("topGridEnd", Arguments.createMap())
+    if (fileCount == 0 || list.height == 0 || manager.itemCount != shown.size) return
+    if (shown.lastOrNull()?.isLoading == true) return
+    if (manager.remaining >= list.height) {
+      // Coming back to the end is another try.
+      endCount = 0
+      return
     }
+    if (fileCount == endCount) return
+    endCount = fileCount
+    emit("topGridEnd", Arguments.createMap())
   }
 
   private fun press(index: Int) {
+    if (shown.getOrNull(index)?.isLoading != false) return
     val rect = rectOf(index) ?: return
     val x = rect.left / density
     val y = rect.top / density
@@ -193,7 +209,7 @@ class GridView(context: ThemedReactContext) : HostView(context) {
 
   private fun openMenu(tile: GridTile, index: Int): Boolean {
     val activity = reactContext.currentActivity
-    if (menu.isEmpty() || activity == null) return false
+    if (menu.isEmpty() || activity == null || shown.getOrNull(index)?.isLoading != false) return false
     FileMenu.show(activity, tile, menu) { item ->
       emit("topMenuSelect", Arguments.createMap().apply {
         putInt("index", index)
@@ -203,13 +219,21 @@ class GridView(context: ThemedReactContext) : HostView(context) {
     return true
   }
 
-  /** Scrolls just enough to show this tile, behind the gallery. */
-  fun reveal(index: Int) {
+  /** The tile of a file in the gallery. */
+  private fun tileOf(galleryIndex: Int): Int? =
+    shown.indices.asSequence().filter { shown[it].isInGallery }.drop(galleryIndex).firstOrNull()
+
+  /** Scrolls just enough to show the tile of this file, behind the gallery. */
+  fun reveal(galleryIndex: Int) {
+    val index = tileOf(galleryIndex) ?: return
     if (!manager.isFullyVisible(index)) list.scrollToPosition(index)
   }
 
+  /** Where the gallery shrinks into when it closes on this file. */
+  fun galleryRect(galleryIndex: Int): RectF? = tileOf(galleryIndex)?.let(::rectOf)
+
   /** In the window, in pixels. Null if the tile isn't on screen. */
-  fun rectOf(index: Int): RectF? {
+  private fun rectOf(index: Int): RectF? {
     val tile = (list.findViewHolderForAdapterPosition(index) as? TileHolder)?.tile?.thumbnail ?: return null
     if (!isAttachedToWindow || tile.width == 0) return null
     val position = IntArray(2).also(tile::getLocationInWindow)
@@ -229,7 +253,7 @@ class GridView(context: ThemedReactContext) : HostView(context) {
           start *= detector.scaleFactor
           val change = if (start > 1.35f) -1 else if (start < 0.74f) 1 else return true
           start = 1f
-          val next = (columns + change).coerceIn(1, 8)
+          val next = (columns + change).coerceIn(1, MAX_COLUMNS)
           if (next != columns) {
             columns = next
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -289,6 +313,9 @@ class GridView(context: ThemedReactContext) : HostView(context) {
   private class Tapped(val grid: WeakReference<GridView>, val index: Int, val x: Float, val y: Float)
 
   companion object {
+    /** As small as in a photos app. Keep in sync with QuickviewGridImpl.swift. */
+    const val MAX_COLUMNS = 15
+
     /** The tile that was tapped last, for the gallery that it opens. */
     private var tapped: Tapped? = null
 
@@ -296,7 +323,7 @@ class GridView(context: ThemedReactContext) : HostView(context) {
     fun takeOrigin(index: Int, sourceRect: ReadableMap?): WeakReference<GridView>? {
       val origin = tapped
       tapped = null
-      if (origin == null || sourceRect == null || origin.index != index) return null
+      if (origin == null || sourceRect == null || origin.grid.get()?.tileOf(index) != origin.index) return null
       val matches = abs(origin.x - sourceRect.getDouble("x")) < 1 && abs(origin.y - sourceRect.getDouble("y")) < 1
       return if (matches) origin.grid else null
     }

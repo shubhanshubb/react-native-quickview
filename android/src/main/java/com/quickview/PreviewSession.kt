@@ -28,7 +28,7 @@ class PreviewItem(
 /** Connects the module to the viewer activity. Main thread only. */
 class PreviewSession(
   val id: String,
-  val items: List<PreviewItem>,
+  items: List<PreviewItem>,
   /** Kept up to date, so the viewer can be recreated on the same file. */
   var index: Int,
   val onShown: () -> Unit,
@@ -36,15 +36,31 @@ class PreviewSession(
   val showThumbnails: Boolean = false,
   val onIndexChange: (Int) -> Unit = {}
 ) {
+  private val all = items.toMutableList()
+  /** The same list for as long as the gallery is open, but it can grow. */
+  val items: List<PreviewItem> = all
+
   /** Read from other threads. */
   @Volatile var closed = false
     private set
 
-  /** Set if a tile of a grid was tapped. Every file has its own tile then. */
+  /** Set if a tile of a grid was tapped. Its files are in the same order. */
   var grid: WeakReference<GridView>? = null
+
+  /** Called when the viewer appears and disappears, also by leaving the app. */
+  var onVisibleChange: ((Boolean) -> Unit)? = null
 
   /** Set by the viewer. */
   var onItemChanged: ((Int) -> Unit)? = null
+  var onItemsAdded: ((first: Int, count: Int) -> Unit)? = null
+
+  /** Returns the position of the first one. */
+  fun add(more: List<PreviewItem>): Int {
+    val first = all.size
+    all += more
+    onItemsAdded?.invoke(first, more.size)
+    return first
+  }
 
   /** Null means that it can't be shown. */
   fun setFile(index: Int, file: File?) {
@@ -57,6 +73,7 @@ class PreviewSession(
     if (closed) return
     closed = true
     onItemChanged = null
+    onItemsAdded = null
     current = null
     onClosed()
   }

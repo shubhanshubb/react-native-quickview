@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import kotlin.math.max
+import kotlin.math.min
 
 data class GridItem(
   val uri: String,
@@ -29,9 +30,18 @@ data class GridItem(
   val isVideo: Boolean,
   /** Tells the same file apart when it is in the list twice. */
   val copy: Int
-)
+) {
+  /** A grey tile, while the app loads more. Keep in sync with QuickViewGrid.tsx. */
+  val isLoading get() = uri.startsWith("quickview:loading/")
 
-data class TileStyle(val color: Int, val ink: Int, val muted: Int, val radius: Float, val isList: Boolean)
+  /** The gallery leaves the others out. Keep in sync with `swipeable` in QuickViewGrid.tsx. */
+  val isInGallery get() = !isLoading && label !in setOf("LINK", "ZIP", "FOLDER")
+}
+
+data class TileStyle(val color: Int, val ink: Int, val muted: Int, val radius: Float, val isList: Boolean) {
+  /** Circles stay circles in a list. Other shapes are too small to see there. */
+  fun rowRadius(density: Float) = (if (radius >= 1000 * density) 24 else 8) * density
+}
 
 @SuppressLint("ViewConstructor")
 class GridTile(context: Context) : FrameLayout(context) {
@@ -55,6 +65,7 @@ class GridTile(context: Context) : FrameLayout(context) {
     addView(title)
     addView(detail)
   }
+  private val skeleton = SkeletonView(context)
   private var style: TileStyle? = null
   private var item: GridItem? = null
   private var loadedSide = 0
@@ -71,22 +82,30 @@ class GridTile(context: Context) : FrameLayout(context) {
       leftMargin = dp(78)
       rightMargin = dp(16)
     })
+    addView(skeleton, LayoutParams(match, match))
     val ripple = TypedValue()
     context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
     foreground = context.getDrawable(ripple.resourceId)
     thumbnail.outlineProvider = object : ViewOutlineProvider() {
       override fun getOutline(view: View, outline: Outline) =
-        outline.setRoundRect(0, 0, view.width, view.height, radius)
+        outline.setRoundRect(0, 0, view.width, view.height, min(radius, min(view.width, view.height) / 2f))
     }
     thumbnail.clipToOutline = true
   }
 
-  private val radius get() = style?.let { if (it.isList) dp(8).toFloat() else it.radius } ?: 0f
+  private val radius get() = style?.let { if (it.isList) it.rowRadius(resources.displayMetrics.density) else it.radius } ?: 0f
 
   fun show(next: GridItem, style: TileStyle) {
     clear()
     this.style = style
     item = next
+    skeleton.isVisible = next.isLoading
+    skeleton.imageOnly = !next.isLoading
+    skeleton.style = style
+    thumbnail.isVisible = !next.isLoading
+    isEnabled = !next.isLoading
+    importantForAccessibility =
+      if (next.isLoading) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
     val match = LayoutParams.MATCH_PARENT
     val list = style.isList
     thumbnail.layoutParams =
@@ -96,7 +115,7 @@ class GridTile(context: Context) : FrameLayout(context) {
     play.layoutParams = LayoutParams(size, size, if (list) Gravity.CENTER else Gravity.BOTTOM or Gravity.START).apply {
       if (!list) setMargins(dp(6), 0, 0, dp(6))
     }
-    texts.isVisible = list
+    texts.isVisible = list && !next.isLoading
     title.text = next.name
     title.setTextColor(style.ink)
     detail.text = next.detail
@@ -134,11 +153,14 @@ class GridTile(context: Context) : FrameLayout(context) {
     load?.cancel()
     var immediate = true
     load = images.load(item.image, item.fileName.takeIf { item.image == item.uri }, side) { bitmap ->
+      skeleton.isVisible = false
       // Keep a smaller one if the larger one failed.
       if (bitmap == null && picture.drawable != null) return@load
       show(bitmap, fade = !immediate && picture.drawable == null)
     }
     immediate = false
+    // Until its image is there. A larger one replaces it without that.
+    skeleton.isVisible = load != null && picture.drawable == null
   }
 
   private fun show(bitmap: Bitmap?, fade: Boolean) {

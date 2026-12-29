@@ -39,6 +39,9 @@ class GridLayoutManager : RecyclerView.LayoutManager() {
     requestLayout()
   }
 
+  /** Below the top edge of the list. Null if there is no such tile yet. */
+  fun topOf(position: Int): Int? = frames.getOrNull(position)?.let { it.top - scroll }
+
   fun isFullyVisible(position: Int): Boolean {
     val frame = frames.getOrNull(position) ?: return false
     return frame.top >= scroll && frame.bottom <= scroll + height

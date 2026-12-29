@@ -33,6 +33,10 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                    reject:(QuickviewReject)reject
     NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:thumbnails:onIndexChange:onClose:resolve:reject:));
 
+/// Adds to the end of the open gallery.
+- (void)addGalleryFilesWithId:(NSString *)identifier
+                        files:(NSArray<NSDictionary<NSString *, id> *> *)files NS_SWIFT_NAME(addGalleryFiles(id:files:));
+
 /// A nil `uri` means the file can't be shown.
 - (void)setGalleryFileWithId:(NSString *)identifier
                        index:(NSInteger)index
@@ -135,8 +139,13 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 @property (nonatomic, copy, nullable) void (^onEnd)(void);
 
 /// Each file is GridFile from QuickviewGridViewNativeComponent.ts.
+/// `count` includes the files that the filter hides.
 - (void)showWithFiles:(NSArray<NSDictionary<NSString *, id> *> *)files
-              headers:(NSDictionary<NSString *, NSString *> *)headers NS_SWIFT_NAME(show(files:headers:));
+                count:(NSInteger)count
+              headers:(NSDictionary<NSString *, NSString *> *)headers NS_SWIFT_NAME(show(files:count:headers:));
+@property (nonatomic) BOOL showsScrollBar;
+/// Each has the `index` of a file, and a `title`.
+- (void)setDates:(NSArray<NSDictionary<NSString *, id> *> *)dates NS_SWIFT_NAME(setDates(_:));
 
 /// `layout` is 'grid', 'mosaic' or 'list'.
 - (void)arrangeWithLayout:(NSString *)layout
@@ -160,6 +169,8 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 @property (nonatomic, copy, nullable) void (^onSelect)(NSString *item);
 
 - (void)attachToView:(UIView *)view NS_SWIFT_NAME(attach(to:));
+/// Instead of a long press.
+@property (nonatomic) BOOL opensOnPress;
 - (void)setMenu:(NSArray<NSDictionary<NSString *, id> *> *)entries NS_SWIFT_NAME(setMenu(_:));
 
 @end

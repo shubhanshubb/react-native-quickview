@@ -20,6 +20,8 @@ import com.facebook.react.views.view.ReactViewGroup
 class MenuView(private val reactContext: ThemedReactContext) : ReactViewGroup(reactContext) {
   var entries = emptyList<FileMenuEntry>()
   private var opened = false
+  /** Instead of a long press. */
+  var opensOnPress = false
 
   private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
     override fun onLongPress(event: MotionEvent) {
@@ -27,14 +29,12 @@ class MenuView(private val reactContext: ThemedReactContext) : ReactViewGroup(re
       opened = true
       // Otherwise lifting the finger would also press the button inside.
       NativeGestureUtil.notifyNativeGestureStarted(this@MenuView, event)
-      FileMenu.show(activity, this@MenuView, entries) { item ->
-        emitEvent(reactContext, "topMenuSelect", Arguments.createMap().apply { putString("item", item) })
-      }
+      FileMenu.show(activity, this@MenuView, entries, onSelect = ::select)
     }
   })
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-    if (entries.isNotEmpty()) detector.onTouchEvent(event)
+    if (entries.isNotEmpty() && !opensOnPress) detector.onTouchEvent(event)
     val ended = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
     if (opened && ended) {
       opened = false
@@ -42,6 +42,38 @@ class MenuView(private val reactContext: ThemedReactContext) : ReactViewGroup(re
     }
     return super.dispatchTouchEvent(event)
   }
+
+  override fun onInterceptTouchEvent(event: MotionEvent) = opensOnPress || super.onInterceptTouchEvent(event)
+
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (!opensOnPress) return super.onTouchEvent(event)
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> fade(0.55f)
+      MotionEvent.ACTION_UP -> {
+        fade(1f)
+        if (event.x in 0f..width.toFloat() && event.y in 0f..height.toFloat()) performClick()
+      }
+      MotionEvent.ACTION_CANCEL -> fade(1f)
+    }
+    return true
+  }
+
+  /** Not of this view, whose opacity belongs to React Native. */
+  private fun fade(alpha: Float) {
+    for (index in 0 until childCount) getChildAt(index).animate().alpha(alpha).setDuration(150)
+  }
+
+  /** Also called by screen readers. */
+  override fun performClick(): Boolean {
+    if (!opensOnPress) return super.performClick()
+    val activity = reactContext.currentActivity
+    if (activity == null || entries.isEmpty()) return false
+    FileMenu.show(activity, this, entries, lifts = false, onSelect = ::select)
+    return true
+  }
+
+  private fun select(item: String) =
+    emitEvent(reactContext, "topMenuSelect", Arguments.createMap().apply { putString("item", item) })
 }
 
 @ReactModule(name = MenuViewManager.NAME)
@@ -57,6 +89,12 @@ class MenuViewManager : ViewGroupManager<MenuView>(), QuickviewMenuViewManagerIn
   @ReactProp(name = "menu")
   override fun setMenu(view: MenuView, value: ReadableArray?) {
     view.entries = FileMenu.entries(value)
+  }
+
+  @ReactProp(name = "opensOnPress")
+  override fun setOpensOnPress(view: MenuView, value: Boolean) {
+    view.opensOnPress = value
+    view.isClickable = value
   }
 
   companion object {

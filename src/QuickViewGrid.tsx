@@ -7,13 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {
-  download,
-  isRemote,
-  open as openFile,
-  openGallery,
-  unzip,
-} from './api';
+import { download, isRemote, open as openFile, openMany, unzip } from './api';
 import { toQuickViewError, type QuickViewError } from './errors';
 import {
   baseName,
@@ -23,6 +17,7 @@ import {
   type FileKind,
 } from './fileKind';
 import { GridFolder } from './GridFolder';
+import { dateLabels } from './dateLabels';
 import { getLinkPreview, hostOf, type LinkPreview } from './linkPreview';
 import {
   actionOf,
@@ -49,6 +44,8 @@ export type GridFile = GalleryFile & {
    * without one are shown as links.
    */
   kind?: FileKind;
+  /** Shows a label where each month begins. Sort the files by date first. */
+  date?: Date | number | string;
 };
 
 export type QuickViewGridProps = Pick<
@@ -69,9 +66,16 @@ export type QuickViewGridProps = Pick<
     layout?: 'grid' | 'mosaic' | 'list';
     /** From 1 to 8. Default: 3. */
     columns?: number;
-    /** Space between the tiles. Default: 2. */
-    spacing?: number;
+    /** Default: 'square'. */
+    tileShape?: 'square' | 'rounded' | 'circle';
+    /** Instead of the one that comes with `tileShape`. */
     cornerRadius?: number;
+    /** Between the tiles. Default: 2 for squares, 8 for the other shapes. */
+    spacing?: number;
+    /** Groups the files by this text, instead of by month. Not in lists. */
+    formatDate?: (date: Date) => string;
+    /** A bar at the side that can be dragged. Default: true. */
+    showScrollBar?: boolean;
     /** Behind images that are still loading, and files that have none. */
     tileColor?: ColorValue;
     /** Shows only one type of file. Default: 'all'. */
@@ -81,8 +85,13 @@ export type QuickViewGridProps = Pick<
     /** Translations for the filter bar. */
     filterLabels?: Partial<Record<GridFilter, string>>;
     onFilterChange?: (filter: GridFilter) => void;
-    /** Called near the end of the grid, to load more files. */
+    /**
+     * Called near the end of the grid, and of the gallery that it opens. Load
+     * more files, and add them to the end of `files`.
+     */
     onEndReached?: () => void;
+    /** Shows grey tiles after the last file, or instead of the first ones. */
+    loadingMore?: boolean;
     /** Replaces opening the gallery. The index is the position in `files`. */
     onFilePress?: (file: GridFile, index: number) => void;
     /** One of `menuItems` was chosen in the menu of a long press. */
@@ -122,6 +131,23 @@ const LABELS: Record<GridFilter, string> = {
   document: 'Files',
 };
 
+// The native side makes it at most half of the tile.
+const RADIUS = { square: 0, rounded: 12, circle: 10000 };
+
+/** Keep in sync with GridItem in Swift and Kotlin. */
+const LOADING = 'quickview:loading/';
+
+const loadingTiles = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    uri: LOADING + index,
+    fileName: '',
+    image: '',
+    name: '',
+    detail: '',
+    label: '',
+    video: false,
+  }));
+
 /** The previews of the links that have loaded. */
 function useLinkPreviews(uris: string[]) {
   const [previews, setPreviews] = useState<Record<string, LinkPreview>>({});
@@ -153,14 +179,18 @@ export function QuickViewGrid(props: QuickViewGridProps) {
     files,
     layout = 'grid',
     columns = 3,
-    spacing = 2,
-    cornerRadius = 0,
+    tileShape = 'square',
+    cornerRadius = RADIUS[tileShape],
+    spacing = tileShape === 'square' ? 2 : 8,
+    showScrollBar = true,
+    formatDate,
     tileColor,
     filter = 'all',
     showFilterBar = false,
     filterLabels,
     onFilterChange,
     onEndReached,
+    loadingMore = false,
     onFilePress,
     menuActions,
     menuItems,
@@ -188,6 +218,13 @@ export function QuickViewGrid(props: QuickViewGridProps) {
   const [chosen, setChosen] = useState({ prop: filter, value: filter });
   const wanted = chosen.prop === filter ? chosen.value : filter;
   const opening = useRef(false);
+  const askedFor = useRef({ count: -1, time: 0 });
+  /** The gallery that is open, and the files it has. */
+  const gallery = useRef<{
+    files: { file: GridFile; index: number }[];
+    append: (files: GalleryFile[]) => void;
+    checkEnd: () => void;
+  } | null>(null);
 
   const described = useMemo(
     () =>
@@ -246,6 +283,27 @@ export function QuickViewGrid(props: QuickViewGridProps) {
       })),
     [visible, previews]
   );
+  const shownTiles = useMemo(() => {
+    if (!loadingMore) {
+      return tiles;
+    }
+    // Two rows, or a screen full of them if there is nothing else.
+    const perRow = layout === 'grid' ? columns : layout === 'mosaic' ? 3 : 1;
+    return [...tiles, ...loadingTiles(perRow * (tiles.length > 0 ? 2 : 8))];
+  }, [tiles, loadingMore, layout, columns]);
+  // Most apps pass a new function each time, which would lose the memo.
+  const format = useRef(formatDate);
+  useEffect(() => {
+    format.current = formatDate;
+  });
+  const dates = useMemo(
+    () =>
+      dateLabels(
+        visible.map(({ file }) => file.date),
+        format.current
+      ),
+    [visible]
+  );
   const headers = useMemo(
     () =>
       Object.entries(downloadOptions?.headers ?? {}).map(([name, value]) => ({
@@ -254,6 +312,47 @@ export function QuickViewGrid(props: QuickViewGridProps) {
       })),
     [downloadOptions?.headers]
   );
+
+  // Links and folders can't be swiped to.
+  const swipeable = useMemo(
+    () =>
+      visible.filter(
+        (item) => item.kind !== 'link' && !item.entries && item.label !== 'ZIP'
+      ),
+    [visible]
+  );
+
+  const requestMore = () => {
+    const { count, time } = askedFor.current;
+    // The grid and the gallery can both ask. Later it is another try.
+    const isRepeated = count === files.length && Date.now() - time < 3000;
+    if (loadingMore || isRepeated) {
+      return;
+    }
+    askedFor.current = { count: files.length, time: Date.now() };
+    onEndReached?.();
+  };
+  const latestRequest = useRef(requestMore);
+  useEffect(() => {
+    latestRequest.current = requestMore;
+  });
+
+  // New files also go to the gallery, if it is open.
+  useEffect(() => {
+    const { current } = gallery;
+    if (!current || loadingMore) {
+      return;
+    }
+    const known = current.files.length;
+    const isLonger = current.files.every(
+      ({ file }, index) => file.uri === swipeable[index]?.file.uri
+    );
+    if (isLonger && swipeable.length > known) {
+      current.files = swipeable;
+      current.append(swipeable.slice(known).map(({ file }) => file));
+    }
+    current.checkEnd();
+  }, [swipeable, files.length, loadingMore]);
 
   const fail = (error: unknown, index: number) => {
     const known = toQuickViewError(error);
@@ -299,7 +398,10 @@ export function QuickViewGrid(props: QuickViewGridProps) {
       setFolder({ title, index: pressedIndex, entries });
       return;
     }
-    const sourceRect = { ...rect, borderRadius: cornerRadius };
+    const sourceRect = {
+      ...rect,
+      borderRadius: Math.min(cornerRadius, rect.width / 2, rect.height / 2),
+    };
     opening.current = true;
     try {
       if (label === 'ZIP') {
@@ -318,24 +420,33 @@ export function QuickViewGrid(props: QuickViewGridProps) {
         });
         return;
       }
-      // Links and folders can't be swiped to.
-      const shown = visible.filter(
-        (item) => item.kind !== 'link' && !item.entries && item.label !== 'ZIP'
+      const original = (index: number) =>
+        gallery.current?.files[index]?.index ??
+        swipeable[index]?.index ??
+        index;
+      await openMany(
+        {
+          files: swipeable.map((item) => item.file),
+          index: swipeable.indexOf(pressed),
+          showThumbnails,
+          sourceRect,
+          downloadOptions,
+          onDownloadProgress,
+          onClose: () => {
+            gallery.current = null;
+            onClose?.();
+          },
+          onIndexChange: (index) => onIndexChange?.(original(index)),
+          // The gallery itself says that this file can't be shown.
+          onError: (error, index) => onError?.(error, original(index)),
+        },
+        {
+          onNearEnd: () => latestRequest.current(),
+          onStart: (started) => {
+            gallery.current = { ...started, files: swipeable };
+          },
+        }
       );
-      const original = (index: number) => shown[index]?.index ?? index;
-      await openGallery({
-        showErrors: false,
-        files: shown.map((item) => item.file),
-        index: shown.indexOf(pressed),
-        showThumbnails,
-        sourceRect,
-        downloadOptions,
-        onDownloadProgress,
-        onClose,
-        onIndexChange: (index) => onIndexChange?.(original(index)),
-        // The gallery itself says that this file can't be shown.
-        onError: (error, index) => onError?.(error, original(index)),
-      });
     } catch (error) {
       fail(error, pressedIndex);
     } finally {
@@ -376,10 +487,13 @@ export function QuickViewGrid(props: QuickViewGridProps) {
     <View style={style}>
       <NativeGridView
         style={[styles.fill, folder && styles.hidden]}
-        files={tiles}
+        files={shownTiles}
+        fileCount={files.length}
+        dates={dates}
+        showScrollBar={showScrollBar}
         headers={headers}
         arrangement={layout}
-        columns={Math.min(Math.max(Math.round(columns), 1), 8)}
+        columns={Math.min(Math.max(Math.round(columns), 1), 15)}
         spacing={spacing}
         cornerRadius={cornerRadius}
         tileColor={tileColor}
@@ -403,7 +517,7 @@ export function QuickViewGrid(props: QuickViewGridProps) {
             onFilterChange?.(next);
           }
         }}
-        onGridEnd={() => onEndReached?.()}
+        onGridEnd={requestMore}
       />
       {unpacking && (
         <View pointerEvents="none" style={styles.loading}>
@@ -424,6 +538,7 @@ export function QuickViewGrid(props: QuickViewGridProps) {
             style={styles.fill}
             onFilterChange={undefined}
             onEndReached={undefined}
+            loadingMore={false}
             onIndexChange={undefined}
             onFilePress={
               onFilePress && ((file) => onFilePress(file, folder.index))

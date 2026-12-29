@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import QuickView, {
   QuickViewGrid,
+  QuickViewMenu,
   type GridFile,
   type MenuItem,
 } from 'react-native-quickview';
@@ -14,6 +15,16 @@ const LAYOUTS = ['grid', 'mosaic', 'list'] as const;
 const MENU: MenuItem[] = [
   { id: 'reply', title: 'Reply', icon: 'arrowshape.turn.up.left' },
   { id: 'delete', title: 'Delete', icon: 'trash', destructive: true },
+];
+const SOURCES: MenuItem[] = [
+  { id: 'file', title: 'Files', icon: 'folder' },
+  { id: 'media', title: 'Photos and videos', icon: 'photo.on.rectangle' },
+];
+const SHAPES = ['square', 'rounded', 'circle'] as const;
+const SHAPE_MENU: MenuItem[] = [
+  { id: 'square', title: 'Square', icon: 'square' },
+  { id: 'rounded', title: 'Rounded', icon: 'app' },
+  { id: 'circle', title: 'Circle', icon: 'circle' },
 ];
 const TITLES = { grid: 'Squares', mosaic: 'Mosaic', list: 'List' };
 const PAGE = 40;
@@ -46,24 +57,32 @@ const SAMPLES: GridFile[] = [
   { uri: `${SERVER}/drawing.xyz` },
 ];
 
-/** Lorem Picsum has free sample photos. */
-function photos(page: number): GridFile[] {
-  return Array.from({ length: PAGE }, (_, index) => {
-    const seed = page * PAGE + index;
-    return {
-      uri: `https://picsum.photos/seed/quickview${seed}/900/1200`,
-      thumbnail: `https://picsum.photos/seed/quickview${seed}/300/400`,
-      kind: 'image',
-      title: `Photo ${seed + 1}`,
-    };
-  });
+/** Lorem Picsum has free sample photos, in pages. */
+async function fetchPhotos(page: number): Promise<GridFile[]> {
+  const response = await fetch(
+    `https://picsum.photos/v2/list?page=${page}&limit=${PAGE}`
+  );
+  if (!response.ok) {
+    throw new Error(`The photos didn't load: ${response.status}`);
+  }
+  const photos: { id: string; author: string }[] = await response.json();
+  return photos.map(({ id, author }, index) => ({
+    uri: `https://picsum.photos/id/${id}/900/1200.jpg`,
+    thumbnail: `https://picsum.photos/id/${id}/300/400.jpg`,
+    kind: 'image',
+    title: author,
+    // They have no dates, so this is a new month every 25 photos.
+    date: new Date(2026, 11 - Math.floor(((page - 1) * PAGE + index) / 25), 15),
+  }));
 }
 
 export function GridScreen({ onBack }: { onBack: () => void }) {
   const theme = useTheme();
   const [layout, setLayout] = useState<(typeof LAYOUTS)[number]>('grid');
-  const [files, setFiles] = useState(() => [...SAMPLES, ...photos(0)]);
-  const [pages, setPages] = useState(1);
+  const [files, setFiles] = useState(SAMPLES);
+  const [pages, setPages] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [shape, setShape] = useState<(typeof SHAPES)[number]>('square');
   const [status, setStatus] = useState('Tap a tile, or pinch the grid');
 
   const upload = async (type: 'file' | 'media') => {
@@ -78,22 +97,21 @@ export function GridScreen({ onBack }: { onBack: () => void }) {
       setStatus(describeError(error).text);
     }
   };
-  const chooseSource = () =>
-    Alert.alert(
-      'Upload from this device',
-      undefined,
-      [
-        { text: 'Files', onPress: () => upload('file') },
-        { text: 'Photos and videos', onPress: () => upload('media') },
-      ],
-      { cancelable: true }
-    );
 
-  const loadMore = () => {
-    if (pages < PAGES) {
-      setFiles((current) => [...current, ...photos(pages)]);
-      setPages(pages + 1);
+  // Not a timer: Android pauses those while the gallery is open.
+  const loadMore = async () => {
+    if (loading || pages === PAGES) {
+      return;
     }
+    setLoading(true);
+    try {
+      const next = await fetchPhotos(pages + 1);
+      setFiles((current) => [...current, ...next]);
+      setPages(pages + 1);
+    } catch (error) {
+      setStatus(describeError(error).text);
+    }
+    setLoading(false);
   };
 
   return (
@@ -101,7 +119,11 @@ export function GridScreen({ onBack }: { onBack: () => void }) {
       <ScreenHeader
         title="Grid"
         onBack={onBack}
-        action={{ title: 'Upload', onPress: chooseSource }}
+        action={{
+          title: 'Upload',
+          items: SOURCES,
+          onSelect: (id) => upload(id === 'media' ? 'media' : 'file'),
+        }}
       />
       <View style={styles.bar}>
         {LAYOUTS.map((item) => (
@@ -125,14 +147,26 @@ export function GridScreen({ onBack }: { onBack: () => void }) {
             </Text>
           </Pressable>
         ))}
-        <Text numberOfLines={1} style={[styles.status, { color: theme.muted }]}>
-          {status}
-        </Text>
+        <QuickViewMenu
+          openOn="press"
+          menuItems={SHAPE_MENU}
+          onMenuItemPress={(id) =>
+            setShape(SHAPES.find((item) => item === id) ?? 'square')
+          }
+          style={[styles.tab, { backgroundColor: theme.card }]}
+        >
+          <Text style={[styles.tabText, { color: theme.accent }]}>Shape</Text>
+        </QuickViewMenu>
       </View>
+      <Text numberOfLines={1} style={[styles.status, { color: theme.muted }]}>
+        {status}
+      </Text>
       <QuickViewGrid
         style={styles.flex}
         files={files}
         layout={layout}
+        tileShape={shape}
+        loadingMore={loading}
         showFilterBar
         onEndReached={loadMore}
         menuItems={MENU}
@@ -169,5 +203,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabText: { fontSize: 15, fontWeight: '600' },
-  status: { flex: 1, textAlign: 'right', fontSize: 13 },
+  status: { paddingHorizontal: 16, paddingBottom: 6, fontSize: 13 },
 });

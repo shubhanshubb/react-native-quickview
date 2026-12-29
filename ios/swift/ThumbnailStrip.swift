@@ -3,13 +3,15 @@ import UIKit
 /// Small images of every file in the gallery. The current one is in the middle,
 /// and sliding the row goes through the files.
 final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionViewDelegate, UIGestureRecognizerDelegate {
-  static let height: CGFloat = 52
+  static let height: CGFloat = 64
   private static let tile = CGSize(width: 40, height: 52)
   private static let gap: CGFloat = 4
 
-  private let items: [PreviewItem]
+  private var items: [PreviewItem]
   private let images = GridImages()
   private let collection: UICollectionView
+  /// Keeps the images readable on any page.
+  private let glass = UIVisualEffectView(effect: ThumbnailStrip.effect)
   private let onSelect: (Int) -> Void
   private var selected: Int
   /// True from the first touch until the row stops.
@@ -35,7 +37,11 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
     // Cells prepared outside the screen would keep an old highlight.
     collection.isPrefetchingEnabled = false
     collection.decelerationRate = .fast
-    addSubview(collection)
+    glass.clipsToBounds = true
+    glass.layer.cornerRadius = 18
+    glass.layer.cornerCurve = .continuous
+    glass.contentView.addSubview(collection)
+    addSubview(glass)
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     tap.delegate = self
     addGestureRecognizer(tap)
@@ -46,13 +52,27 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard collection.frame != bounds else { return }
-    collection.frame = bounds
+    guard glass.frame != bounds else { return }
+    glass.frame = bounds
+    collection.frame = glass.contentView.bounds
     // Lets the first and the last one reach the middle too.
     let side = max(0, (bounds.width - Self.tile.width) / 2)
     collection.contentInset = UIEdgeInsets(top: 0, left: side, bottom: 0, right: side)
     collection.layoutIfNeeded()
     center(animated: false)
+  }
+
+  private static var effect: UIVisualEffect {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) { return UIGlassEffect() }
+    #endif
+    return UIBlurEffect(style: .systemThinMaterial)
+  }
+
+  func add(_ more: [PreviewItem]) {
+    let first = items.count
+    items += more
+    collection.insertItems(at: more.indices.map { IndexPath(item: first + $0, section: 0) })
   }
 
   func select(_ index: Int) {
@@ -152,6 +172,9 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
   }
 
   private final class Cell: UICollectionViewCell {
+    /// A page of text is too small to recognize, so these keep their icon.
+    private static let texts: Set = ["TXT", "CSV", "TSV", "JSON", "MD", "LOG", "XML", "HTML", "RTF", "YML", "YAML"]
+
     private let icon = FileIconView()
     private let picture = UIImageView()
     private var load: GridImages.Load?
@@ -162,6 +185,8 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
       picture.clipsToBounds = true
       picture.layer.cornerRadius = 6
       picture.layer.cornerCurve = .continuous
+      // So that a white page is visible on a white background.
+      picture.layer.borderWidth = 1 / UIScreen.main.scale
       [icon, picture].forEach(contentView.addSubview)
       isAccessibilityElement = true
     }
@@ -178,14 +203,16 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
     func show(_ item: PreviewItem, images: GridImages) {
       load?.cancel()
       picture.image = nil
+      picture.layer.borderColor = UIColor.clear.cgColor
       icon.isHidden = false
       icon.fileExtension = item.label
       accessibilityLabel = item.previewItemTitle ?? item.previewItemURL?.lastPathComponent
       let source = item.image.isEmpty ? item.previewItemURL?.absoluteString ?? "" : item.image
-      guard !source.isEmpty else { return }
+      guard !source.isEmpty, !Self.texts.contains(item.label) else { return }
       load = images.load(source, fileName: nil, side: ThumbnailStrip.height) { [weak self] image in
         self?.picture.image = image
         self?.icon.isHidden = image != nil
+        if image != nil { self?.picture.layer.borderColor = UIColor.gray.withAlphaComponent(0.5).cgColor }
       }
     }
 

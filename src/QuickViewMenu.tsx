@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { toQuickViewError, type QuickViewError } from './errors';
 import {
+  ALL_ACTIONS,
   actionOf,
   menuEntries,
   runAction,
@@ -14,7 +15,10 @@ import { showError } from './toast';
 import type { OpenGalleryOptions } from './types';
 
 export type QuickViewMenuProps = MenuOptions & {
-  file: MenuFile;
+  /** Without it, the menu has only your own `menuItems`. */
+  file?: MenuFile;
+  /** What opens the menu. Use 'press' for a button. Default: 'longPress'. */
+  openOn?: 'press' | 'longPress';
   /** One of `menuItems` was chosen. */
   onMenuItemPress?: (id: string) => void;
   /** Share, Save or Copy has finished, and the user didn't cancel it. */
@@ -28,10 +32,11 @@ export type QuickViewMenuProps = MenuOptions & {
   children: ReactNode;
 };
 
-/** Shows the system's own menu when its content is pressed for longer. */
+/** Shows the system's own menu when its content is pressed, for longer or not. */
 export function QuickViewMenu({
   file,
-  menuActions,
+  openOn = 'longPress',
+  menuActions = file ? ALL_ACTIONS : [],
   menuItems,
   menuLabels,
   onMenuItemPress,
@@ -48,7 +53,7 @@ export function QuickViewMenu({
   );
   const select = async (id: string) => {
     const action = actionOf(id);
-    if (!action) {
+    if (!action || !file) {
       onMenuItemPress?.(id);
       return;
     }
@@ -68,6 +73,9 @@ export function QuickViewMenu({
     <NativeMenuView
       style={style}
       menu={menu}
+      opensOnPress={openOn === 'press'}
+      accessible={openOn === 'press' || undefined}
+      accessibilityRole={openOn === 'press' ? 'button' : undefined}
       onMenuSelect={({ nativeEvent }) => select(nativeEvent.item)}
     >
       {children}

@@ -16,6 +16,8 @@ type MenuEntry = Readonly<{
 
 export interface NativeProps extends ViewProps {
   menu: ReadonlyArray<MenuEntry>;
+  /** Instead of a long press. */
+  opensOnPress?: CodegenTypes.WithDefault<boolean, false>;
   onMenuSelect?: CodegenTypes.DirectEventHandler<Readonly<{ item: string }>>;
 }
 

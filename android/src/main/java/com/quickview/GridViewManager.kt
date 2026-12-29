@@ -39,6 +39,21 @@ class GridViewManager : SimpleViewManager<GridView>(), QuickviewGridViewManagerI
     }
   }
 
+  @ReactProp(name = "dates")
+  override fun setDates(view: GridView, value: ReadableArray?) {
+    view.dates = value.maps { GridDate(it.getInt("index"), it.getString("title").orEmpty()) }
+  }
+
+  @ReactProp(name = "fileCount")
+  override fun setFileCount(view: GridView, value: Int) {
+    view.fileCount = value
+  }
+
+  @ReactProp(name = "showScrollBar", defaultBoolean = true)
+  override fun setShowScrollBar(view: GridView, value: Boolean) {
+    view.showsScrollBar = value
+  }
+
   @ReactProp(name = "menu")
   override fun setMenu(view: GridView, value: ReadableArray?) {
     view.menu = FileMenu.entries(value)
@@ -60,7 +75,7 @@ class GridViewManager : SimpleViewManager<GridView>(), QuickviewGridViewManagerI
 
   @ReactProp(name = "columns", defaultInt = 3)
   override fun setColumns(view: GridView, value: Int) {
-    view.requestedColumns = value.coerceIn(1, 8)
+    view.requestedColumns = value.coerceIn(1, GridView.MAX_COLUMNS)
   }
 
   @ReactProp(name = "spacing", defaultFloat = 2f)

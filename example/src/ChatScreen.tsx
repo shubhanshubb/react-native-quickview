@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import QuickView, {
   QuickViewLink,
+  QuickViewMenu,
   type SourceRect,
 } from 'react-native-quickview';
 import { Attachment } from './Attachment';
@@ -19,6 +19,12 @@ import { ScreenHeader } from './ScreenHeader';
 import { PICTURES, SERVER } from './server';
 import { useTheme } from './theme';
 import { Button, ResultText, type Result } from './ui';
+
+const ADD_MENU = [
+  { id: 'paste', title: 'Paste', icon: 'doc.on.clipboard' },
+  { id: 'file', title: 'File', icon: 'folder' },
+  { id: 'media', title: 'Photo or video', icon: 'photo.on.rectangle' },
+];
 
 type Message = {
   id: number;
@@ -153,17 +159,10 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       }
     });
 
-  const chooseSource = () =>
-    Alert.alert(
-      'Add to the message',
-      undefined,
-      [
-        { text: 'Paste', onPress: paste },
-        { text: 'File', onPress: () => attach('file') },
-        { text: 'Photo or video', onPress: () => attach('media') },
-      ],
-      { cancelable: true }
-    );
+  const addFrom = (source: string) =>
+    source === 'paste'
+      ? paste()
+      : attach(source === 'media' ? 'media' : 'file');
 
   const openFile = (message: Message, sourceRect: SourceRect) =>
     run(() =>
@@ -243,14 +242,14 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       )}
 
       <View style={[styles.composer, { backgroundColor: theme.card }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add a file"
-          onPress={chooseSource}
+        <QuickViewMenu
+          openOn="press"
+          menuItems={ADD_MENU}
+          onMenuItemPress={addFrom}
           style={styles.add}
         >
           <Text style={[styles.addText, { color: theme.accent }]}>Add</Text>
-        </Pressable>
+        </QuickViewMenu>
         <TextInput
           value={draft}
           onChangeText={setDraft}

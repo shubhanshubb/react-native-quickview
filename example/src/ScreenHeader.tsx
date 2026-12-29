@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { QuickViewMenu, type MenuItem } from 'react-native-quickview';
 import { useTheme } from './theme';
 
 export function ScreenHeader({
@@ -15,7 +16,12 @@ export function ScreenHeader({
 }: {
   title: string;
   onBack: () => void;
-  action?: { title: string; onPress: () => void };
+  /** A button with a menu. */
+  action?: {
+    title: string;
+    items: MenuItem[];
+    onSelect: (id: string) => void;
+  };
 }) {
   const theme = useTheme();
   return (
@@ -35,15 +41,16 @@ export function ScreenHeader({
         {title}
       </Text>
       {action ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={action.onPress}
-          style={({ pressed }) => [styles.side, pressed && styles.pressed]}
+        <QuickViewMenu
+          openOn="press"
+          menuItems={action.items}
+          onMenuItemPress={action.onSelect}
+          style={styles.side}
         >
           <Text style={[styles.back, { color: theme.accent }]}>
             {action.title}
           </Text>
-        </Pressable>
+        </QuickViewMenu>
       ) : (
         <View style={styles.side} />
       )}

@@ -100,6 +100,11 @@ export type OpenGalleryOptions = Pick<
   showThumbnails?: boolean;
   onIndexChange?: (index: number) => void;
   /**
+   * Called a few files before the end. Return the next files, for example from
+   * your API, and they are added. Return an empty array if there are no more.
+   */
+  onEndReached?: () => Promise<GalleryFile[]>;
+  /**
    * Called when a remote file can't be downloaded while the gallery is open.
    * It is tried again when the user swipes back to it.
    */

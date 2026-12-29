@@ -17,6 +17,7 @@ function createEmitter() {
 export default {
   preview: jest.fn(),
   openGallery: jest.fn(),
+  addGalleryFiles: jest.fn(),
   setGalleryFile: jest.fn(),
   openWebPage: jest.fn(),
   canPreview: jest.fn(),

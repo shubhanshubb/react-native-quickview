@@ -1,3 +1,4 @@
+import { AppRegistry, Platform } from 'react-native';
 import Native from './NativeQuickview';
 import { QuickViewError, toQuickViewError } from './errors';
 import { baseName, extensionOf, kindOf } from './fileKind';
@@ -18,6 +19,14 @@ import type {
   UnzipOptions,
   ZipEntry,
 } from './types';
+
+if (Platform.OS === 'android') {
+  // Runs for as long as the viewer is visible. AppTimers.kt starts and ends it.
+  AppRegistry.registerHeadlessTask(
+    'QuickviewTimers',
+    () => () => new Promise(() => {})
+  );
+}
 
 let nextId = 0;
 const createId = () => String(++nextId);
@@ -175,8 +184,32 @@ export async function openGallery(options: OpenGalleryOptions): Promise<void> {
   return reporting(options.showErrors, () => openMany(options));
 }
 
-async function openMany(options: OpenGalleryOptions): Promise<void> {
-  const { files, index = 0, downloadOptions, onError } = options;
+const toNativeFile = (file: GalleryFile) => ({
+  uri: file.uri,
+  title: file.title ?? file.fileName,
+  subtitle: file.subtitle,
+  caption: file.caption,
+  ...describe(file),
+});
+
+/** How many files before the end more of them are asked for. */
+const NEAR_END = 4;
+
+/** For QuickViewGrid, whose files come from the props of the app. */
+export type GalleryLink = {
+  onNearEnd: () => void;
+  onStart: (gallery: {
+    append: (files: GalleryFile[]) => void;
+    checkEnd: () => void;
+  }) => void;
+};
+
+export async function openMany(
+  options: OpenGalleryOptions,
+  link?: GalleryLink
+): Promise<void> {
+  const { index = 0, downloadOptions, onError, onEndReached } = options;
+  const files = [...options.files];
   const first = files[index];
   if (!first) {
     throw new QuickViewError(
@@ -228,6 +261,47 @@ async function openMany(options: OpenGalleryOptions): Promise<void> {
   const loadAround = (position: number) =>
     [position, position + 1, position - 1].forEach(load);
 
+  let current = index;
+  let isAsking = false;
+  let hasMore = true;
+  const append = (more: GalleryFile[]) => {
+    if (more.length > 0 && !controller.signal.aborted) {
+      files.push(...more);
+      Native.addGalleryFiles(id, more.map(toNativeFile));
+      loadAround(current);
+    }
+  };
+  const checkEnd = async (): Promise<void> => {
+    if (controller.signal.aborted || files.length - current > NEAR_END) {
+      return;
+    }
+    if (link) {
+      link.onNearEnd();
+      return;
+    }
+    if (!onEndReached || isAsking || !hasMore) {
+      return;
+    }
+    isAsking = true;
+    let added = false;
+    try {
+      const more = await onEndReached();
+      hasMore = more.length > 0;
+      added = hasMore;
+      append(more);
+    } catch (error) {
+      // Asks again when the user moves to another file.
+      if (!controller.signal.aborted && (options.showErrors ?? true)) {
+        showError(toQuickViewError(error));
+      }
+    } finally {
+      isAsking = false;
+    }
+    if (added) {
+      await checkEnd();
+    }
+  };
+
   const firstUri = isRemote(first.uri)
     ? await fetchAt(index, options.onDownloadProgress)
     : first.uri;
@@ -235,7 +309,9 @@ async function openMany(options: OpenGalleryOptions): Promise<void> {
   const subscriptions = [
     Native.onIndexChange((event) => {
       if (event.id === id) {
-        loadAround(event.index);
+        current = event.index;
+        loadAround(current);
+        checkEnd();
         options.onIndexChange?.(event.index);
       }
     }),
@@ -255,11 +331,8 @@ async function openMany(options: OpenGalleryOptions): Promise<void> {
     await Native.openGallery(
       id,
       files.map((file, position) => ({
-        uri: position === index ? firstUri : file.uri,
-        title: file.title ?? file.fileName,
-        subtitle: file.subtitle,
-        caption: file.caption,
-        ...describe(file),
+        ...toNativeFile(file),
+        ...(position === index && { uri: firstUri }),
       })),
       index,
       options.sourceRect ?? null,
@@ -270,6 +343,8 @@ async function openMany(options: OpenGalleryOptions): Promise<void> {
     throw toQuickViewError(error);
   }
   loadAround(index);
+  link?.onStart({ append, checkEnd });
+  checkEnd();
 }
 
 /** Whether this file type can be previewed inside the app. */

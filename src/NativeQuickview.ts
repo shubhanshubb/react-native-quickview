@@ -86,6 +86,8 @@ export interface Spec extends TurboModule {
     sourceRect: CodegenTypes.UnsafeObject | null,
     thumbnails: boolean
   ): Promise<void>;
+  /** At the end of the open gallery. */
+  addGalleryFiles(id: string, files: Array<NativeGalleryFile>): void;
   /** A downloaded file, or null if it can't be shown. */
   setGalleryFile(id: string, index: number, uri: string | null): void;
   canPreview(uri: string, mimeType: string | null): Promise<boolean>;

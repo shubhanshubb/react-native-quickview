@@ -24,7 +24,7 @@ object FileMenu {
     }
 
   /** `context` decides how the menu looks, so pass the activity. */
-  fun show(context: Context, file: View, entries: List<FileMenuEntry>, onSelect: (String) -> Unit) {
+  fun show(context: Context, file: View, entries: List<FileMenuEntry>, lifts: Boolean = true, onSelect: (String) -> Unit) {
     val popup = PopupMenu(context, file)
     entries.forEachIndexed { index, entry ->
       val title = SpannableString(entry.title)
@@ -39,9 +39,10 @@ object FileMenu {
     popup.setOnDismissListener {
       file.animate().scaleX(1f).scaleY(1f).translationZ(0f).setDuration(150)
     }
+    popup.show()
+    if (!lifts) return
     file.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     val lift = 12 * file.resources.displayMetrics.density
     file.animate().scaleX(1.05f).scaleY(1.05f).translationZ(lift).setDuration(150)
-    popup.show()
   }
 }

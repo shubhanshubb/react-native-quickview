@@ -40,13 +40,39 @@ enum FileMenu {
 @objc(QuickviewMenuImpl) public final class QuickviewMenuImpl: NSObject, QuickviewMenuInterface {
   public var onSelect: ((String) -> Void)?
   private var entries: [FileMenuEntry] = []
+  private weak var content: UIView?
+  private weak var button: MenuButton?
 
   public func attach(to view: UIView) {
+    content = view
     view.addInteraction(UIContextMenuInteraction(delegate: self))
   }
 
+  /// Only a button can open its menu on a tap, so this puts one on top.
+  public var opensOnPress = false {
+    didSet {
+      guard opensOnPress != oldValue else { return }
+      button?.removeFromSuperview()
+      guard opensOnPress, let content, let box = content.superview else { return }
+      let button = MenuButton(frame: box.bounds)
+      button.content = content
+      button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      button.showsMenuAsPrimaryAction = true
+      box.addSubview(button)
+      self.button = button
+      updateButton()
+    }
+  }
+
+  private func updateButton() {
+    button?.menu = entries.isEmpty ? nil : FileMenu.menu(entries) { [weak self] in self?.onSelect?($0) }
+  }
+
   public func setMenu(_ entries: [[String: Any]]) {
-    self.entries = entries.map(FileMenuEntry.init)
+    let next = entries.map(FileMenuEntry.init)
+    guard next != self.entries else { return }
+    self.entries = next
+    updateButton()
   }
 
   private func preview(_ interaction: UIContextMenuInteraction) -> UITargetedPreview? {
@@ -62,7 +88,7 @@ extension QuickviewMenuImpl: UIContextMenuInteractionDelegate {
   public func contextMenuInteraction(
     _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
   ) -> UIContextMenuConfiguration? {
-    guard !entries.isEmpty else { return nil }
+    guard !entries.isEmpty, !opensOnPress else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self, entries] _ in
       FileMenu.menu(entries) { self?.onSelect?($0) }
     }
@@ -80,5 +106,15 @@ extension QuickviewMenuImpl: UIContextMenuInteractionDelegate {
     previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
   ) -> UITargetedPreview? {
     preview(interaction)
+  }
+}
+
+private final class MenuButton: UIButton {
+  weak var content: UIView?
+
+  override var isHighlighted: Bool {
+    didSet {
+      UIView.animate(withDuration: 0.15) { self.content?.alpha = self.isHighlighted ? 0.55 : 1 }
+    }
   }
 }

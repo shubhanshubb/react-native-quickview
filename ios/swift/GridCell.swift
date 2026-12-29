@@ -21,6 +21,13 @@ final class GridCell: UICollectionViewCell {
   private let picture = UIImageView()
   private let play = UIImageView(image: UIImage(systemName: "play.fill"))
   private let title = UILabel()
+  /// The tile, and the two lines of text in a row.
+  private let skeletons = [SkeletonView(), SkeletonView(), SkeletonView()]
+  private var isLoading = false
+  /// The file is there, but its image is still loading.
+  private var isWaiting = false {
+    didSet { skeletons[0].isHidden = !isLoading && !isWaiting }
+  }
   private let detail = UILabel()
   private var style = Style()
   private var load: GridImages.Load?
@@ -44,8 +51,10 @@ final class GridCell: UICollectionViewCell {
     detail.textColor = .secondaryLabel
     [title, detail].forEach { $0.adjustsFontForContentSizeCategory = true }
 
-    [icon, picture, play].forEach(thumbnail.addSubview)
-    [thumbnail, title, detail].forEach(contentView.addSubview)
+    [icon, picture, play, skeletons[0]].forEach(thumbnail.addSubview)
+    [thumbnail, title, detail, skeletons[1], skeletons[2]].forEach(contentView.addSubview)
+    skeletons.forEach { $0.isHidden = true }
+    skeletons[1...].forEach { $0.layer.cornerRadius = 5 }
     isAccessibilityElement = true
     accessibilityTraits = .button
   }
@@ -76,6 +85,8 @@ final class GridCell: UICollectionViewCell {
       detail.frame = CGRect(x: x, y: top + titleHeight, width: width, height: detailHeight)
       icon.frame = thumbnail.bounds
       play.frame = CGRect(x: side / 2 - 8, y: side / 2 - 8, width: 16, height: 16)
+      skeletons[1].frame = CGRect(x: x, y: bounds.height / 2 - 16, width: width * 0.6, height: 14)
+      skeletons[2].frame = CGRect(x: x, y: bounds.height / 2 + 6, width: width * 0.3, height: 10)
     } else {
       thumbnail.frame = bounds
       let height = min(bounds.height * 0.62, 96)
@@ -83,6 +94,12 @@ final class GridCell: UICollectionViewCell {
       play.frame = CGRect(x: 8, y: bounds.height - 24, width: 16, height: 16)
     }
     picture.frame = thumbnail.bounds
+    skeletons[0].frame = thumbnail.bounds
+    let half = min(thumbnail.bounds.width, thumbnail.bounds.height) / 2
+    // Circles stay circles in a list. Other shapes are too small to see there.
+    let radius = style.isList && style.cornerRadius < 1000 ? 8 : style.cornerRadius
+    thumbnail.layer.cornerRadius = min(radius, half)
+    thumbnail.layer.cornerCurve = radius >= half ? .circular : .continuous
   }
 
   func show(_ file: GridItem, images: GridImages, style: Style) {
@@ -90,7 +107,10 @@ final class GridCell: UICollectionViewCell {
     load = nil
     picture.image = nil
     icon.fileExtension = file.label
-    icon.isHidden = !file.image.isEmpty
+    isLoading = file.isLoading
+    isWaiting = false
+    icon.isHidden = isLoading || !file.image.isEmpty
+    isAccessibilityElement = !isLoading
     play.isHidden = !file.isVideo || file.image.isEmpty
     title.text = file.name
     detail.text = file.detail
@@ -105,6 +125,7 @@ final class GridCell: UICollectionViewCell {
       file.image, fileName: file.image == file.uri ? file.fileName : nil, side: side
     ) { [weak self] image in
       guard let self else { return }
+      self.isWaiting = false
       self.icon.isHidden = image != nil
       self.play.isHidden = !file.isVideo || image == nil
       guard !immediate, image != nil else {
@@ -117,13 +138,16 @@ final class GridCell: UICollectionViewCell {
       }
     }
     immediate = false
+    isWaiting = load != nil
   }
 
   func apply(_ style: Style) {
     self.style = style
     title.isHidden = !style.isList
     detail.isHidden = !style.isList
-    thumbnail.layer.cornerRadius = style.isList ? 8 : style.cornerRadius
+    skeletons.forEach { $0.color = style.color }
+    skeletons[0].isHidden = !isLoading && !isWaiting
+    skeletons[1...].forEach { $0.isHidden = !isLoading || !style.isList }
     updateBackground()
     setNeedsLayout()
   }
