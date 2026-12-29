@@ -43,11 +43,10 @@ class GridView(context: ThemedReactContext) : HostView(context) {
   private data class Arrangement(val layout: GridArrangement, val columns: Int, val spacing: Int)
 
   private val density = resources.displayMetrics.density
-  private val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-    Configuration.UI_MODE_NIGHT_YES
-  private val ink = Color.parseColor(if (night) "#F1F5F8" else "#14202B")
-  private val muted = Color.parseColor(if (night) "#A9B5C0" else "#5A6875")
-  private val soft = Color.parseColor(if (night) "#232B33" else "#E4E8EC")
+  private var night = isNight(resources.configuration)
+  private val ink get() = Color.parseColor(if (night) "#F1F5F8" else "#14202B")
+  private val muted get() = Color.parseColor(if (night) "#A9B5C0" else "#5A6875")
+  private val soft get() = Color.parseColor(if (night) "#232B33" else "#E4E8EC")
 
   private val images = GridImages(context)
   private val manager = GridLayoutManager()
@@ -112,11 +111,23 @@ class GridView(context: ThemedReactContext) : HostView(context) {
       shown = next
       changes.dispatchUpdatesTo(tiles)
       // Another filter starts at its first file.
-      if (shownFilters?.second != selectedFilter) list.scrollToPosition(0)
+      if (shownFilters != null && shownFilters?.second != selectedFilter) list.scrollToPosition(0)
     }
     if (shownFilters != filters to selectedFilter) showFilters()
     post(::checkEnd)
   }
+
+  /** React Native apps stay open when the phone switches to dark mode. */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (isNight(newConfig) == night) return
+    night = !night
+    shownFilters = null
+    commit()
+  }
+
+  private fun isNight(configuration: Configuration) =
+    configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
   fun release() {
     images.release()
