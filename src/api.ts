@@ -1,9 +1,12 @@
 import Native from './NativeQuickview';
 import { QuickViewError, toQuickViewError } from './errors';
+import { baseName, extensionOf, kindOf } from './fileKind';
+import { showError } from './toast';
 import type {
   CanPreviewOptions,
   CopyOptions,
   DownloadOptions,
+  GalleryFile,
   OpenClipboardOptions,
   OpenGalleryOptions,
   OpenOptions,
@@ -12,6 +15,8 @@ import type {
   SaveOptions,
   ShareOptions,
   ThumbnailOptions,
+  UnzipOptions,
+  ZipEntry,
 } from './types';
 
 let nextId = 0;
@@ -21,6 +26,21 @@ export const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
 
 const cancelled = () =>
   new QuickViewError('E_CANCELLED', 'The download was cancelled.');
+
+async function reporting(
+  showErrors = true,
+  work: () => Promise<void>
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    const known = toQuickViewError(error);
+    if (showErrors) {
+      showError(known);
+    }
+    throw known;
+  }
+}
 
 /** Resolves to null if `skipWebPages` is set and the link is a web page. */
 export async function fetchFile(
@@ -84,6 +104,10 @@ export async function download(options: DownloadOptions): Promise<string> {
  * the system's in-app browser.
  */
 export async function open(options: OpenOptions): Promise<void> {
+  return reporting(options.showErrors, () => openOne(options));
+}
+
+async function openOne(options: OpenOptions): Promise<void> {
   const { uri, fileName, onClose, onDownloadProgress, downloadOptions } =
     options;
   const localUri = isRemote(uri)
@@ -134,11 +158,24 @@ export async function open(options: OpenOptions): Promise<void> {
   }
 }
 
+function describe({ uri, fileName, thumbnail }: GalleryFile) {
+  const name = fileName ?? baseName(uri);
+  const isImage = !isRemote(uri) || kindOf(name) === 'image';
+  return {
+    image: thumbnail ?? (isImage ? uri : ''),
+    label: extensionOf(name).toUpperCase(),
+  };
+}
+
 /**
  * Opens several files, with swiping between them. Resolves once the first one
  * is on screen. The others are downloaded when the user gets near them.
  */
 export async function openGallery(options: OpenGalleryOptions): Promise<void> {
+  return reporting(options.showErrors, () => openMany(options));
+}
+
+async function openMany(options: OpenGalleryOptions): Promise<void> {
   const { files, index = 0, downloadOptions, onError } = options;
   const first = files[index];
   if (!first) {
@@ -222,9 +259,11 @@ export async function openGallery(options: OpenGalleryOptions): Promise<void> {
         title: file.title ?? file.fileName,
         subtitle: file.subtitle,
         caption: file.caption,
+        ...describe(file),
       })),
       index,
-      options.sourceRect ?? null
+      options.sourceRect ?? null,
+      files.length > 1 && (options.showThumbnails ?? true)
     );
   } catch (error) {
     stop();
@@ -286,6 +325,21 @@ export async function copy(options: CopyOptions): Promise<void> {
   }
   try {
     await Native.copy(options.uri);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/** Unpacks a ZIP into the cache, and returns every file in it. */
+export async function unzip(options: UnzipOptions): Promise<ZipEntry[]> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'unzip() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    return await Native.unzip(options.uri);
   } catch (error) {
     throw toQuickViewError(error);
   }

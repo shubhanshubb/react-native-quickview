@@ -2,7 +2,7 @@ import UIKit
 
 /// How a type of file is drawn. Keep in sync with FileIcon.kt.
 enum FileGlyph {
-  case lines, image, audio, video, table, braces, word, richText, folder
+  case lines, image, audio, video, table, braces, word, richText, folder, link
 
   static func style(for fileExtension: String) -> (glyph: FileGlyph, color: UInt32) {
     switch fileExtension.lowercased() {
@@ -19,7 +19,8 @@ enum FileGlyph {
       return (.image, 0x1F7F9E)
     case "mp4", "m4v", "mov", "3gp", "webm", "avi", "mkv": return (.video, 0x7A3FC0)
     case "mp3", "m4a", "aac", "wav", "ogg", "flac", "aif", "aiff", "caf": return (.audio, 0xCF5A17)
-    case "zip": return (.folder, 0xE0A021)
+    case "zip", "folder": return (.folder, 0xE0A021)
+    case "link": return (.link, 0x2F6FDE)
     default: return (.lines, 0x5B6B7A)
     }
   }
@@ -145,6 +146,20 @@ final class FileIconView: UIView {
       stroke(line([(17.5, 35.5), (30.5, 35.5)]), color, 4.6)
       stroke(circle(45, 37, 6), color, 4.2)
       stroke(line([(52, 30.5), (52, 44)]), color, 4.2)
+    case .link:
+      // Two halves of a chain, and the bar that joins them.
+      for side: CGFloat in [1, -1] {
+        let x = { (value: CGFloat) in 33 + (value - 33) * side }
+        let half = UIBezierPath()
+        half.move(to: CGPoint(x: x(28), y: 23))
+        half.addLine(to: CGPoint(x: x(23), y: 23))
+        half.addCurve(
+          to: CGPoint(x: x(23), y: 43), controlPoint1: CGPoint(x: x(9.7), y: 23),
+          controlPoint2: CGPoint(x: x(9.7), y: 43))
+        half.addLine(to: CGPoint(x: x(28), y: 43))
+        stroke(half, color, 4.6)
+      }
+      stroke(line([(25, 33), (41, 33)]), color, 4.6)
     case .lines, .image, .folder:
       break
     }
@@ -155,6 +170,7 @@ final class FileIconView: UIView {
     fill(bar(1, 13, 30, 20, 5), color)
     fill(bar(1, 20, 64, 51, 6), color)
     fill(bar(1, 28, 64, 43, 6), Self.color(0xF7C64F))
+    guard fileExtension.lowercased() != "folder" else { return }
     drawLabel(fileExtension.uppercased(), centerY: 50, color: Self.color(0x6B4700))
   }
 

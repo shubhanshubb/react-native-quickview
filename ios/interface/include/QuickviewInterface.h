@@ -26,11 +26,12 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                     files:(NSArray<NSDictionary<NSString *, id> *> *)files
                     index:(NSInteger)index
                sourceRect:(CGRect)sourceRect
+               thumbnails:(BOOL)thumbnails
             onIndexChange:(void (^)(NSInteger index))onIndexChange
                   onClose:(void (^)(void))onClose
                   resolve:(QuickviewResolve)resolve
                    reject:(QuickviewReject)reject
-    NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:onIndexChange:onClose:resolve:reject:));
+    NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:thumbnails:onIndexChange:onClose:resolve:reject:));
 
 /// A nil `uri` means the file can't be shown.
 - (void)setGalleryFileWithId:(NSString *)identifier
@@ -96,6 +97,13 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 - (void)copyWithUri:(NSString *)uri
             resolve:(QuickviewResolve)resolve
              reject:(QuickviewReject)reject NS_SWIFT_NAME(copy(uri:resolve:reject:));
+
+/// Resolves to an array of NativeZipEntry from NativeQuickview.ts.
+- (void)unzipWithUri:(NSString *)uri
+             resolve:(QuickviewResolve)resolve
+              reject:(QuickviewReject)reject NS_SWIFT_NAME(unzip(uri:resolve:reject:));
+
+- (void)showToast:(NSString *)message NS_SWIFT_NAME(showToast(_:));
 
 - (void)clearCacheWithResolve:(QuickviewResolve)resolve
                        reject:(QuickviewReject)reject NS_SWIFT_NAME(clearCache(resolve:reject:));

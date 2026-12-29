@@ -13,15 +13,23 @@ final class PreviewItem: NSObject, QLPreviewItem {
   /// Nil while it is downloading. QuickLook shows a spinner for that.
   var previewItemURL: URL?
   let previewItemTitle: String?
+  /// For the row of thumbnails. Empty if there is none until it is downloaded.
+  let image: String
+  /// Its extension, in capitals.
+  let label: String
 
-  init(url: URL?, title: String?) {
+  init(url: URL?, title: String?, image: String = "", label: String = "") {
+    self.image = image
+    self.label = label
     previewItemURL = url
     previewItemTitle = title
   }
 }
 
 /// Shows files in QLPreviewController. Main thread only.
-final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate,
+  UIGestureRecognizerDelegate
+{
   // QLPreviewController holds its data source and delegate weakly, so this
   // keeps the presenter alive while the preview is open.
   private static var active: PreviewPresenter?
@@ -35,6 +43,9 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   private var served = [Int: URL?]()
   private var pendingRefresh: DispatchWorkItem?
   private weak var preview: QLPreviewController?
+  private weak var strip: ThumbnailStrip?
+  private var barTimer: Timer?
+  private var lastTap = Date.distantPast
   private var indexObservation: NSKeyValueObservation?
   /// Weak, because React Native may remove the thumbnail while we're open.
   private weak var sourceView: UIView?
@@ -57,6 +68,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     id: String? = nil,
     index: Int = 0,
     sourceRect: CGRect,
+    thumbnails: Bool = false,
     from controller: UIViewController,
     onIndexChange: @escaping (Int) -> Void = { _ in },
     onPresented: @escaping () -> Void,
@@ -81,16 +93,67 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       guard next != current, items.indices.contains(next) else { return }
       current = next
       presenter?.refreshWhenSettled()
+      presenter?.strip?.select(next)
       presenter?.grid?.reveal(next)
       onIndexChange(next)
     }
+    if thumbnails { presenter.addStrip(to: preview, selected: index) }
     controller.present(preview, animated: true, completion: onPresented)
   }
 
   static func setFile(_ file: URL, at index: Int, id: String) {
     guard let presenter = active, presenter.id == id, presenter.items.indices.contains(index) else { return }
     presenter.items[index].previewItemURL = file
+    presenter.strip?.update(index)
     presenter.refreshWhenSettled()
+  }
+
+  private func addStrip(to preview: QLPreviewController, selected: Int) {
+    let strip = ThumbnailStrip(items: items, selected: selected) { [weak preview] in
+      guard let preview, preview.currentPreviewItemIndex != $0 else { return }
+      preview.currentPreviewItemIndex = $0
+    }
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    preview.view.addSubview(strip)
+    NSLayoutConstraint.activate([
+      strip.leadingAnchor.constraint(equalTo: preview.view.leadingAnchor),
+      strip.trailingAnchor.constraint(equalTo: preview.view.trailingAnchor),
+      strip.heightAnchor.constraint(equalToConstant: ThumbnailStrip.height),
+      // Above QuickLook's own buttons.
+      strip.bottomAnchor.constraint(equalTo: preview.view.safeAreaLayoutGuide.bottomAnchor, constant: -64),
+    ])
+    self.strip = strip
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+    tap.cancelsTouchesInView = false
+    tap.delegate = self
+    preview.view.addGestureRecognizer(tap)
+    followBars(of: preview)
+  }
+
+  @objc private func tapped() { lastTap = Date() }
+
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool { true }
+
+  /// A tap hides QuickLook's bars, and nothing tells us, so this looks often.
+  private func followBars(of preview: QLPreviewController) {
+    var wasHidden: Bool?
+    barTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self, weak preview] timer in
+      guard let strip = self?.strip, let preview else { return timer.invalidate() }
+      guard let bars = Self.navigation(in: preview) else { return }
+      let isHidden = bars.isNavigationBarHidden
+      defer { wasHidden = isHidden }
+      guard let self, let wasHidden, wasHidden != isHidden else { return }
+      // QuickLook also hides them by itself, when a photo opens.
+      if isHidden, Date().timeIntervalSince(self.lastTap) > 1 { return }
+      strip.isUserInteractionEnabled = !isHidden
+      UIView.animate(withDuration: 0.2) { strip.alpha = isHidden ? 0 : 1 }
+    }
+  }
+
+  private static func navigation(in controller: UIViewController) -> UINavigationController? {
+    controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
   }
 
   /// Refreshing in the middle of a swipe leaves QuickLook on the wrong page,
@@ -170,6 +233,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   }
 
   func previewControllerDidDismiss(_ controller: QLPreviewController) {
+    barTimer?.invalidate()
     Self.active = nil
     onClose()
   }

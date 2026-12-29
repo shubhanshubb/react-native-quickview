@@ -11,9 +11,11 @@ import { useTheme } from './theme';
 export function ScreenHeader({
   title,
   onBack,
+  action,
 }: {
   title: string;
   onBack: () => void;
+  action?: { title: string; onPress: () => void };
 }) {
   const theme = useTheme();
   return (
@@ -32,7 +34,19 @@ export function ScreenHeader({
       >
         {title}
       </Text>
-      <View style={styles.side} />
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={action.onPress}
+          style={({ pressed }) => [styles.side, pressed && styles.pressed]}
+        >
+          <Text style={[styles.back, { color: theme.accent }]}>
+            {action.title}
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={styles.side} />
+      )}
     </View>
   );
 }

@@ -13,7 +13,7 @@ import kotlin.math.min
 
 /** How a type of file is drawn. Keep in sync with FileIcon.swift. */
 enum class FileGlyph {
-  LINES, IMAGE, AUDIO, VIDEO, TABLE, BRACES, WORD, RICH_TEXT, FOLDER;
+  LINES, IMAGE, AUDIO, VIDEO, TABLE, BRACES, WORD, RICH_TEXT, FOLDER, LINK;
 
   companion object {
     fun styleFor(extension: String): Pair<FileGlyph, String> = when (extension.lowercase()) {
@@ -29,7 +29,8 @@ enum class FileGlyph {
         IMAGE to "#1F7F9E"
       "mp4", "m4v", "mov", "3gp", "webm", "avi", "mkv" -> VIDEO to "#7A3FC0"
       "mp3", "m4a", "aac", "wav", "ogg", "flac", "aif", "aiff", "caf" -> AUDIO to "#CF5A17"
-      "zip" -> FOLDER to "#E0A021"
+      "zip", "folder" -> FOLDER to "#E0A021"
+      "link" -> LINK to "#2F6FDE"
       else -> LINES to "#5B6B7A"
     }
   }
@@ -150,6 +151,19 @@ class FileIcon(private val extension: String) : Drawable() {
         stroke(circle(45f, 37f, 6f), color, 4.2f)
         stroke(line(52f, 30.5f, 52f, 44f), color, 4.2f)
       }
+      // Two halves of a chain, and the bar that joins them.
+      FileGlyph.LINK -> {
+        for (side in listOf(1f, -1f)) {
+          fun x(value: Float) = 33 + (value - 33) * side
+          stroke(Path().apply {
+            moveTo(x(28f), 23f)
+            lineTo(x(23f), 23f)
+            cubicTo(x(9.7f), 23f, x(9.7f), 43f, x(23f), 43f)
+            lineTo(x(28f), 43f)
+          }, color, 4.6f)
+        }
+        stroke(line(25f, 33f, 41f, 33f), color, 4.6f)
+      }
       else -> Unit
     }
     restore()
@@ -159,7 +173,7 @@ class FileIcon(private val extension: String) : Drawable() {
     fill(bar(1f, 13f, 30f, 20f, 5f), color)
     fill(bar(1f, 20f, 64f, 51f, 6f), color)
     fill(bar(1f, 28f, 64f, 43f, 6f), Color.parseColor("#F7C64F"))
-    label(extension, 50f, Color.parseColor("#6B4700"))
+    if (!extension.equals("folder", ignoreCase = true)) label(extension, 50f, Color.parseColor("#6B4700"))
   }
 
   private fun Canvas.label(value: String, centerY: Float, color: Int) {

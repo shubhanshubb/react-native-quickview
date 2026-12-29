@@ -73,6 +73,7 @@ static CGRect rectFrom(id<NSObject> value)
               files:(NSArray *)files
               index:(double)index
          sourceRect:(NSDictionary *)sourceRect
+         thumbnails:(BOOL)thumbnails
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject
 {
@@ -81,6 +82,7 @@ static CGRect rectFrom(id<NSObject> value)
       files:files
       index:(NSInteger)index
       sourceRect:rectFrom(sourceRect)
+      thumbnails:thumbnails
       onIndexChange:^(NSInteger current) {
         [weakSelf emitOnIndexChange:@{@"id" : identifier, @"index" : @(current)}];
       }
@@ -161,6 +163,16 @@ static CGRect rectFrom(id<NSObject> value)
 - (void)copy:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [_impl copyWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)unzip:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl unzipWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)showToast:(NSString *)message
+{
+  [_impl showToast:message];
 }
 
 - (void)hasClipboardContent:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

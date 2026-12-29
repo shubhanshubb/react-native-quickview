@@ -1,3 +1,4 @@
+import { QuickViewError } from './errors';
 import { copy, download, isRemote, save, share } from './api';
 import type { DownloadOptions } from './types';
 
@@ -73,6 +74,9 @@ export async function runAction(
   { uri, fileName }: MenuFile,
   downloadOptions?: Omit<DownloadOptions, 'uri' | 'fileName' | 'onProgress'>
 ): Promise<boolean> {
+  if (!/^(file|content|https?):|^\//i.test(uri)) {
+    throw new QuickViewError('E_UNSUPPORTED', 'This works for files only.');
+  }
   const local = isRemote(uri)
     ? await download({ ...downloadOptions, uri, fileName })
     : uri;

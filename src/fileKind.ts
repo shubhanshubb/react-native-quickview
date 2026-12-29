@@ -1,4 +1,4 @@
-export type FileKind = 'image' | 'video' | 'audio' | 'document';
+export type FileKind = 'image' | 'video' | 'audio' | 'link' | 'document';
 
 const EXTENSIONS: [FileKind, RegExp][] = [
   ['image', /^(jpe?g|png|gif|webp|bmp|heic|heif|svg|tiff?|avif|dng)$/],
@@ -15,6 +15,14 @@ export function baseName(uri: string): string {
   } catch {
     return name;
   }
+}
+
+/** A web address that doesn't end in the name of a file. */
+export function isLink(uri: string): boolean {
+  const [, path = ''] = /^https?:\/\/[^/?#]+([^?#]*)/i.exec(uri) ?? [];
+  return (
+    /^https?:/i.test(uri) && /^(|html?|php|aspx?)$/.test(extensionOf(path))
+  );
 }
 
 /** Lowercase and without the dot. Empty if there is none. */

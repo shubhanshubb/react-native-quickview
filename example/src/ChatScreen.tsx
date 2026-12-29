@@ -9,11 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import QuickView, { type SourceRect } from 'react-native-quickview';
+import QuickView, {
+  QuickViewLink,
+  type SourceRect,
+} from 'react-native-quickview';
 import { Attachment } from './Attachment';
 import { describeError } from './describeError';
 import { ScreenHeader } from './ScreenHeader';
-import { SERVER } from './server';
+import { PICTURES, SERVER } from './server';
 import { useTheme } from './theme';
 import { Button, ResultText, type Result } from './ui';
 
@@ -24,15 +27,16 @@ type Message = {
   time: string;
   text?: string;
   file?: { uri: string; name: string };
-  /** A web page, opened when the message is tapped. */
-  link?: string;
   /** From 0 to 1, while sending. */
   uploaded?: number;
 };
 
 const RECEIVED = [
-  { path: 'gradient.png', text: 'New cover, what do you think?' },
-  { path: 'report.pdf', text: 'And the report for Monday' },
+  {
+    uri: `${PICTURES}/quickview-card.webp`,
+    text: 'New cover, what do you think?',
+  },
+  { uri: `${SERVER}/report.pdf`, text: 'And the report for Monday' },
 ];
 
 const nameOf = (uri: string) =>
@@ -69,12 +73,17 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     let active = true;
     const receive = async () => {
-      for (const { path, text } of RECEIVED) {
-        const uri = await QuickView.download({ uri: `${SERVER}/${path}` });
+      for (const { uri: remote, text } of RECEIVED) {
+        const uri = await QuickView.download({ uri: remote });
         if (!active) {
           return;
         }
-        add({ mine: false, sender: 'Asha', text, file: { uri, name: path } });
+        add({
+          mine: false,
+          sender: 'Asha',
+          text,
+          file: { uri, name: nameOf(uri) },
+        });
       }
     };
     receive().catch((error) => active && setResult(describeError(error)));
@@ -130,7 +139,7 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
       const isLink = copied.startsWith('http');
       const uri = isLink ? await QuickView.download({ uri: copied }) : copied;
       if (isLink && /\.html?$/i.test(uri)) {
-        add({ mine: true, sender: 'You', text: copied, link: copied });
+        add({ mine: true, sender: 'You', text: copied });
         return;
       }
       setAttached({ uri, name: nameOf(uri) });
@@ -198,19 +207,9 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
                 onPress={(rect) => openFile(message, rect)}
               />
             )}
+            <QuickViewLink text={message.text} style={styles.link} />
             {message.text && (
-              <Text
-                accessibilityRole={message.link ? 'link' : 'text'}
-                onPress={
-                  message.link
-                    ? () => run(() => QuickView.open({ uri: message.link! }))
-                    : undefined
-                }
-                style={[
-                  styles.text,
-                  { color: message.link ? theme.accent : theme.ink },
-                ]}
-              >
+              <Text style={[styles.text, { color: theme.ink }]}>
                 {message.text}
               </Text>
             )}
@@ -285,6 +284,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  link: { width: 240 },
   time: { marginTop: 4, marginHorizontal: 4, fontSize: 12 },
   composer: {
     paddingTop: 10,

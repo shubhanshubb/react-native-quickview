@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -85,7 +86,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   }
 
   override fun openGallery(
-    id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, promise: Promise
+    id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, thumbnails: Boolean,
+    promise: Promise
   ) {
     val first = index.toInt()
     val options = List(files.size()) { files.getMap(it)!! }
@@ -98,6 +100,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         id, options.mapIndexed { position, item -> previewItem(item, file.takeIf { position == first }) }, first,
         onShown = { promise.resolve(null) },
         onClosed = { emitClose(id) },
+        showThumbnails = thumbnails,
         onIndexChange = {
           if (!invalidated) {
             emitOnIndexChange(Arguments.createMap().apply {
@@ -141,7 +144,9 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     title = options.optionalString("title")?.ifEmpty { null },
     subtitle = options.optionalString("subtitle")?.ifEmpty { null },
     caption = options.optionalString("caption")?.ifEmpty { null },
-    file = file
+    file = file,
+    image = options.optionalString("image").orEmpty(),
+    label = options.optionalString("label").orEmpty()
   )
 
   private fun start(session: PreviewSession, activity: Activity, sourceRect: ReadableMap?) {
@@ -269,6 +274,26 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   override fun copy(uri: String, promise: Promise) = withFile(uri, promise) { file ->
     clipboard.write(file)
     promise.resolve(null)
+  }
+
+  override fun unzip(uri: String, promise: Promise) = downloads.execute {
+    runCatching {
+      val files = Arguments.createArray()
+      ZipFolder.list(ZipFolder(LocalFiles.cacheRoot(context)).unpack(localFile(uri))).forEach { (path, file) ->
+        files.pushMap(Arguments.createMap().apply {
+          putString("uri", Uri.fromFile(file).toString())
+          putString("path", path)
+          putDouble("size", file.length().toDouble())
+        })
+      }
+      promise.resolve(files)
+    }.onFailure { reject(promise, it) }
+  }
+
+  override fun showToast(message: String) {
+    UiThreadUtil.runOnUiThread {
+      if (!invalidated && message.isNotEmpty()) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
   }
 
   override fun clearCache(promise: Promise) = inBackground(promise) {

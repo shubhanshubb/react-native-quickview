@@ -44,6 +44,7 @@ import QuickviewInterface
     files: [[String: Any]],
     index: Int,
     sourceRect: CGRect,
+    thumbnails: Bool,
     onIndexChange: @escaping (Int) -> Void,
     onClose: @escaping () -> Void,
     resolve: @escaping QuickviewResolve,
@@ -62,13 +63,16 @@ import QuickviewInterface
         let isRemote = ["http", "https"].contains(URL(string: uri)?.scheme?.lowercased())
         return PreviewItem(
           url: isRemote ? nil : (try? LocalFile.existing(uri)) ?? PreviewItem.unavailable,
-          title: file["title"] as? String)
+          title: file["title"] as? String,
+          image: file["image"] as? String ?? "",
+          label: file["label"] as? String ?? "")
       }
       PreviewPresenter.present(
         items,
         id: id,
         index: index,
         sourceRect: sourceRect,
+        thumbnails: thumbnails,
         from: try Self.topViewController(),
         onIndexChange: onIndexChange,
         onPresented: { resolve(nil) },
@@ -194,6 +198,22 @@ import QuickviewInterface
       try Clipboard.write(try LocalFile.existing(uri))
       resolve(nil)
     }
+  }
+
+  public func unzip(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        resolve(ZipFolder.list(try ZipFolder.unpack(try LocalFile.existing(uri))))
+      } catch let error as QuickviewError {
+        reject(error.code.rawValue, error.message)
+      } catch {
+        reject(QuickviewError.Code.io.rawValue, error.localizedDescription)
+      }
+    }
+  }
+
+  public func showToast(_ message: String) {
+    DispatchQueue.main.async { Toast.show(message) }
   }
 
   public func hasClipboardContent(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {

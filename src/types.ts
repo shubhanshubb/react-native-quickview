@@ -36,6 +36,11 @@ export type SourceRect = {
 
 export type OpenOptions = {
   /**
+   * Shows a short message if it can't be opened, such as for a damaged file.
+   * The error is thrown either way. Default: true.
+   */
+  showErrors?: boolean;
+  /**
    * A file:// URI, an absolute path, or an http(s) URL. A link to a web page
    * opens in the system's in-app browser, without your `headers`. Set
    * `fileName` to always treat the link as a file.
@@ -74,15 +79,25 @@ export type OpenOptions = {
 export type GalleryFile = Pick<
   OpenOptions,
   'uri' | 'fileName' | 'title' | 'subtitle' | 'caption'
->;
+> & {
+  /** A small image, local or remote. Photos and local files don't need one. */
+  thumbnail?: string;
+};
 
 export type OpenGalleryOptions = Pick<
   OpenOptions,
   'sourceRect' | 'onClose' | 'onDownloadProgress'
 > & {
+  /**
+   * Shows a short message if it can't be opened, such as for a damaged file.
+   * The error is thrown either way. Default: true.
+   */
+  showErrors?: boolean;
   files: GalleryFile[];
   /** The file to open first. Default: 0. */
   index?: number;
+  /** A row of small images to jump to any file. Default: true. */
+  showThumbnails?: boolean;
   onIndexChange?: (index: number) => void;
   /**
    * Called when a remote file can't be downloaded while the gallery is open.
@@ -143,6 +158,20 @@ export type ShareOptions = {
 export type SaveOptions = {
   /** A local file. Download remote files first. */
   uri: string;
+};
+
+export type UnzipOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+};
+
+export type ZipEntry = {
+  /** A copy in the cache. clearCache() deletes it. */
+  uri: string;
+  /** Inside the ZIP, such as 'photos/beach.jpg'. */
+  path: string;
+  /** Bytes. */
+  size: number;
 };
 
 export type CopyOptions = {

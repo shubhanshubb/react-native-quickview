@@ -10,6 +10,7 @@ import {
   type MenuOptions,
 } from './menu';
 import NativeMenuView from './QuickviewMenuViewNativeComponent';
+import { showError } from './toast';
 import type { OpenGalleryOptions } from './types';
 
 export type QuickViewMenuProps = MenuOptions & {
@@ -18,6 +19,8 @@ export type QuickViewMenuProps = MenuOptions & {
   onMenuItemPress?: (id: string) => void;
   /** Share, Save or Copy has finished, and the user didn't cancel it. */
   onMenuActionComplete?: (action: MenuAction) => void;
+  /** Shows a short message if something fails. Default: true. */
+  showErrors?: boolean;
   onError?: (error: QuickViewError) => void;
   /** For remote files, which are downloaded when an action needs them. */
   downloadOptions?: OpenGalleryOptions['downloadOptions'];
@@ -33,6 +36,7 @@ export function QuickViewMenu({
   menuLabels,
   onMenuItemPress,
   onMenuActionComplete,
+  showErrors = true,
   onError,
   downloadOptions,
   style,
@@ -53,7 +57,11 @@ export function QuickViewMenu({
         onMenuActionComplete?.(action);
       }
     } catch (error) {
-      onError?.(toQuickViewError(error));
+      const known = toQuickViewError(error);
+      if (showErrors) {
+        showError(known);
+      }
+      onError?.(known);
     }
   };
   return (

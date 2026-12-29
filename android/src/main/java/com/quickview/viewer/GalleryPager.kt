@@ -55,6 +55,16 @@ class GalleryPager(
 
   fun pageAt(position: Int) = (findViewHolderForAdapterPosition(position) as? PageHolder)?.page
 
+  /** Jumps there, without passing the pages in between. */
+  fun show(position: Int) {
+    if (position == index) return
+    current?.pause()
+    stopScroll()
+    index = position
+    scrollToPosition(position)
+    post { if (index == position) onIndexChange(position) }
+  }
+
   fun setInsets(top: Int, bottom: Int) {
     insets = top to bottom
     live.forEach { it.setInsets(top, bottom) }

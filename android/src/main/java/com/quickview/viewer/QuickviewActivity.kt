@@ -53,6 +53,7 @@ class QuickviewActivity : AppCompatActivity() {
   private lateinit var topBar: LinearLayout
   private lateinit var bottomBar: LinearLayout
   private lateinit var pageLabel: TextView
+  private var strip: ThumbnailStrip? = null
   private var palette = ViewerColors(0, 0, 0)
   private var safeArea = Insets.NONE
   private var chromeVisible = true
@@ -82,9 +83,13 @@ class QuickviewActivity : AppCompatActivity() {
     WindowCompat.setDecorFitsSystemWindows(window, false)
     if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
+    if (session.showThumbnails) {
+      strip = ThumbnailStrip(this, session.items, session.index) { pager.show(it) }
+    }
     pager = GalleryPager(this, session.items, session.index, ::createPage) {
       session.index = it
       showBars()
+      strip?.select(it)
       session.grid?.get()?.reveal(it)
       session.onIndexChange(it)
     }
@@ -108,12 +113,17 @@ class QuickviewActivity : AppCompatActivity() {
     }
 
     frame.card.addView(pager, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    // Not part of the bottom bar, because rebuilding that would stop a slide.
+    strip?.let {
+      frame.card.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, dp(ThumbnailStrip.HEIGHT), Gravity.BOTTOM))
+    }
     setContentView(frame)
     showBars()
     applyInsets()
     handleBack()
     session.onItemChanged = {
       pager.update(it)
+      strip?.update(it)
       if (it == pager.index) showBars()
     }
 
@@ -131,6 +141,7 @@ class QuickviewActivity : AppCompatActivity() {
     worker.shutdown()
     if (!::pager.isInitialized) return
     pager.release()
+    strip?.release()
     // Covers closing in ways that skip the animation, like swiping the app away.
     if (isFinishing) session.close()
   }
@@ -181,6 +192,12 @@ class QuickviewActivity : AppCompatActivity() {
       frame.card.removeView(bottomBar)
     }
     chromeVisible = true
+    strip?.apply {
+      animate().cancel()
+      isVisible = true
+      alpha = 1f
+      translationY = 0f
+    }
     palette = ViewerColors.of(this, kindOf(item.file))
     frame.card.setBackgroundColor(palette.background)
     val darkContent = ColorUtils.calculateLuminance(palette.background) > 0.5
@@ -238,7 +255,7 @@ class QuickviewActivity : AppCompatActivity() {
         }
       })
     }
-    frame.card.addView(topBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+    frame.card.addView(topBar, 1, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
   }
 
   /** `work` returns where the file went. */
@@ -271,13 +288,13 @@ class QuickviewActivity : AppCompatActivity() {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER_HORIZONTAL
       clipToPadding = false
-      if (caption.isVisible || kindOf(item.file) == ViewerKind.MEDIA) {
+      if (strip != null || caption.isVisible || kindOf(item.file) == ViewerKind.MEDIA) {
         setBackground(fade(GradientDrawable.Orientation.BOTTOM_TOP))
       }
       addView(pageLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
       addView(caption, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
     }
-    frame.card.addView(bottomBar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+    frame.card.addView(bottomBar, 1, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
   }
 
   /** Adds what comes from the page itself. */
@@ -328,7 +345,8 @@ class QuickviewActivity : AppCompatActivity() {
 
   private fun toggleChrome() {
     chromeVisible = !chromeVisible
-    for ((bar, direction) in listOf(topBar to -1, bottomBar to 1)) {
+    for ((bar, direction) in listOf(topBar to -1, bottomBar to 1, strip to 1)) {
+      if (bar == null) continue
       if (chromeVisible) bar.isVisible = true
       bar.animate()
         .alpha(if (chromeVisible) 1f else 0f)
@@ -347,7 +365,7 @@ class QuickviewActivity : AppCompatActivity() {
         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
       )
       padBars()
-      pager.setInsets(safeArea.top + dp(76), safeArea.bottom)
+      pager.setInsets(safeArea.top + dp(76), safeArea.bottom + if (strip != null) dp(ThumbnailStrip.HEIGHT + 28) else 0)
       insets
     }
   }
@@ -355,7 +373,15 @@ class QuickviewActivity : AppCompatActivity() {
   private fun padBars() {
     val safe = safeArea
     topBar.setPadding(dp(16) + safe.left, safe.top + dp(8), dp(16) + safe.right, dp(20))
-    bottomBar.setPadding(dp(20) + safe.left, dp(28), dp(20) + safe.right, safe.bottom + dp(16))
+    val stripHeight = if (strip != null) dp(ThumbnailStrip.HEIGHT + 12) else 0
+    bottomBar.setPadding(dp(20) + safe.left, dp(28), dp(20) + safe.right, safe.bottom + dp(16) + stripHeight)
+    strip?.let {
+      val params = it.layoutParams as FrameLayout.LayoutParams
+      if (params.bottomMargin != safe.bottom + dp(16)) {
+        params.bottomMargin = safe.bottom + dp(16)
+        it.layoutParams = params
+      }
+    }
   }
 
   private fun handleBack() {

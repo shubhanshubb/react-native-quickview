@@ -13,6 +13,7 @@ import {
   readClipboard,
   save,
   share,
+  unzip,
 } from './api';
 
 const QuickView = {
@@ -23,6 +24,7 @@ const QuickView = {
   share,
   save,
   copy,
+  unzip,
   pick,
   getThumbnail,
   hasClipboardContent,
@@ -45,6 +47,8 @@ export {
   type QuickViewGridProps,
 } from './QuickViewGrid';
 export { QuickViewMenu, type QuickViewMenuProps } from './QuickViewMenu';
+export { QuickViewLink, type QuickViewLinkProps } from './QuickViewLink';
+export { findLink } from './linkPreview';
 export type { MenuAction, MenuFile, MenuItem } from './menu';
 export { QuickViewError, type QuickViewErrorCode } from './errors';
 export type {
@@ -62,4 +66,6 @@ export type {
   ShareOptions,
   SourceRect,
   ThumbnailOptions,
+  UnzipOptions,
+  ZipEntry,
 } from './types';

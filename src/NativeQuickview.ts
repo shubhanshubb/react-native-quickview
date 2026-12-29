@@ -34,6 +34,10 @@ export type NativeGalleryFile = {
   title?: string;
   subtitle?: string;
   caption?: string;
+  /** For the row of thumbnails. Empty if there is none until it is downloaded. */
+  image: string;
+  /** Its extension, in capitals. */
+  label: string;
 };
 
 export type NativePickedFile = {
@@ -41,6 +45,13 @@ export type NativePickedFile = {
   name: string;
   size: number;
   mimeType?: string;
+};
+
+export type NativeZipEntry = {
+  uri: string;
+  /** Inside the ZIP, such as 'photos/beach.jpg'. */
+  path: string;
+  size: number;
 };
 
 export type NativeIndexEvent = {
@@ -72,7 +83,8 @@ export interface Spec extends TurboModule {
     id: string,
     files: Array<NativeGalleryFile>,
     index: number,
-    sourceRect: CodegenTypes.UnsafeObject | null
+    sourceRect: CodegenTypes.UnsafeObject | null,
+    thumbnails: boolean
   ): Promise<void>;
   /** A downloaded file, or null if it can't be shown. */
   setGalleryFile(id: string, index: number, uri: string | null): void;
@@ -84,6 +96,9 @@ export interface Spec extends TurboModule {
   /** Resolves to false if the user cancels. */
   save(uri: string): Promise<boolean>;
   copy(uri: string): Promise<void>;
+  /** Every file in a ZIP, unpacked into the cache. */
+  unzip(uri: string): Promise<Array<NativeZipEntry>>;
+  showToast(message: string): void;
   clearCache(): Promise<void>;
   /** Bytes. */
   getCacheSize(): Promise<number>;

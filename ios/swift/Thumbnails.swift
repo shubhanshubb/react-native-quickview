@@ -1,4 +1,5 @@
 import CryptoKit
+import ImageIO
 import QuickLookThumbnailing
 import UIKit
 
@@ -21,7 +22,7 @@ enum Thumbnails {
       // Without this we would also get plain file icons.
       representationTypes: .thumbnail)
     QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumbnail, error in
-      guard let data = thumbnail?.uiImage.pngData() else {
+      guard let data = thumbnail?.uiImage.pngData() ?? imageData(of: file, size: size) else {
         let reason = error.map { ": \($0.localizedDescription)" } ?? ""
         completion(.failure(QuickviewError(.unsupported, "No thumbnail for \(file.lastPathComponent)\(reason)")))
         return
@@ -35,6 +36,19 @@ enum Thumbnails {
         completion(.failure(QuickviewError(.io, error.localizedDescription)))
       }
     }
+  }
+
+  /// Looks at the content only, for photos that are named as another type.
+  private static func imageData(of file: URL, size: CGSize) -> Data? {
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: min(max(size.width, size.height), 1024) * 2,
+    ]
+    guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    else { return nil }
+    return UIImage(cgImage: image).pngData()
   }
 
   /// The date and size make an edited file get a new thumbnail.

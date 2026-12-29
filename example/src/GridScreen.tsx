@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import {
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import QuickView, {
   QuickViewGrid,
   type GridFile,
   type MenuItem,
 } from 'react-native-quickview';
 import { ScreenHeader } from './ScreenHeader';
 import { describeError } from './describeError';
-import { SERVER } from './server';
+import { PICTURES, SERVER } from './server';
 import { useTheme } from './theme';
 
 const LAYOUTS = ['grid', 'mosaic', 'list'] as const;
@@ -20,6 +20,12 @@ const PAGE = 40;
 const PAGES = 5;
 
 const SAMPLES: GridFile[] = [
+  { uri: `${PICTURES}/og-image.jpg` },
+  { uri: `${PICTURES}/SB_Avatar.png` },
+  { uri: `${PICTURES}/quickview-card.webp` },
+  { uri: `${PICTURES}/qa-logger-preview.webp` },
+  { uri: `${PICTURES}/skelo-card.webp` },
+  { uri: `${PICTURES}/About.png` },
   { uri: `${SERVER}/gradient.png` },
   { uri: `${SERVER}/clip.mp4`, thumbnail: `${SERVER}/gradient.png` },
   { uri: `${SERVER}/report.pdf` },
@@ -27,8 +33,16 @@ const SAMPLES: GridFile[] = [
   { uri: `${SERVER}/table.csv` },
   { uri: `${SERVER}/letter.docx` },
   { uri: `${SERVER}/data.json`, subtitle: 'With its own subtitle' },
-  // Not on the server. These show how their icons look.
   { uri: `${SERVER}/photos.zip` },
+  { uri: 'https://shubhanshubb.dev' },
+  { uri: 'https://reactnative.dev' },
+  { uri: 'https://github.com/shubhanshubb/react-native-quickview' },
+  // Broken on purpose.
+  { uri: `${SERVER}/damaged.zip` },
+  { uri: `${SERVER}/damaged.pdf` },
+  { uri: `${SERVER}/damaged.png` },
+  { uri: `${SERVER}/damaged.mp4` },
+  // Not on the server, and not a type that anything can open.
   { uri: `${SERVER}/drawing.xyz` },
 ];
 
@@ -52,6 +66,29 @@ export function GridScreen({ onBack }: { onBack: () => void }) {
   const [pages, setPages] = useState(1);
   const [status, setStatus] = useState('Tap a tile, or pinch the grid');
 
+  const upload = async (type: 'file' | 'media') => {
+    try {
+      const picked = await QuickView.pick({ type, multiple: true });
+      setFiles((current) => [
+        ...picked.map(({ uri, name }) => ({ uri, fileName: name })),
+        ...current,
+      ]);
+      setStatus(`${picked.length} added`);
+    } catch (error) {
+      setStatus(describeError(error).text);
+    }
+  };
+  const chooseSource = () =>
+    Alert.alert(
+      'Upload from this device',
+      undefined,
+      [
+        { text: 'Files', onPress: () => upload('file') },
+        { text: 'Photos and videos', onPress: () => upload('media') },
+      ],
+      { cancelable: true }
+    );
+
   const loadMore = () => {
     if (pages < PAGES) {
       setFiles((current) => [...current, ...photos(pages)]);
@@ -61,7 +98,11 @@ export function GridScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.background }]}>
-      <ScreenHeader title="Grid" onBack={onBack} />
+      <ScreenHeader
+        title="Grid"
+        onBack={onBack}
+        action={{ title: 'Upload', onPress: chooseSource }}
+      />
       <View style={styles.bar}>
         {LAYOUTS.map((item) => (
           <Pressable

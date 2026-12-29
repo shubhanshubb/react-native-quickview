@@ -127,7 +127,8 @@ describe('open', () => {
           expect.objectContaining({ uri: 'file:///cache/b.pdf' }),
         ]),
         1,
-        null
+        null,
+        true
       );
       await flush();
       expect(urls().sort()).toEqual([
