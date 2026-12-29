@@ -2,6 +2,8 @@
 
 Native file previews for React Native: QuickLook on iOS, in-app viewers on Android
 
+Created by [Shubhanshu Barnwal](https://shubhanshubb.dev)
+
 > **Beta.** Versions 0.x are a beta, and the API may still change. The public release, 1.0.0, is planned for 1 January 2027. So far it has been tested on one real iPhone, and in simulators and emulators. It has not been tested on a real Android phone.
 
 ![A PDF on iOS, a video on Android, a preview embedded in a screen, and thumbnails in a chat](https://raw.githubusercontent.com/shubhanshubb/react-native-quickview/main/docs/screenshots/overview.png)
@@ -439,6 +441,12 @@ yarn example ios
 - [Development workflow](CONTRIBUTING.md#development-workflow)
 - [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
 - [Code of conduct](CODE_OF_CONDUCT.md)
+
+## Author
+
+Made by **Shubhanshu Barnwal**: [website](https://shubhanshubb.dev), [GitHub](https://github.com/shubhanshubb), [email](mailto:connect@shubhanshubb.dev)
+
+If QuickView saves you time, you can [buy me a coffee](https://buymeacoffee.com/shubhanshubb).
 
 ## License
 

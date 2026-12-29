@@ -46,6 +46,15 @@ enum Clipboard {
     UTType.utf16ExternalPlainText.identifier,
   ]
 
+  /// Apps that read files get the file, and others get the image or text in it.
+  static func write(_ file: URL) throws {
+    guard let provider = NSItemProvider(contentsOf: file) else {
+      throw QuickviewError(.io, "Could not read \(file.lastPathComponent)")
+    }
+    provider.suggestedName = file.deletingPathExtension().lastPathComponent
+    UIPasteboard.general.itemProviders = [provider]
+  }
+
   /// The type to save as a file, or nil if this is ordinary copied text or a link.
   private static func fileType(in identifiers: [String]) -> String? {
     let media = identifiers.first { identifier in

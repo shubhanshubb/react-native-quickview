@@ -153,6 +153,16 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl shareWithUri:uri resolve:resolve reject:rejecter(reject)];
 }
 
+- (void)save:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl saveWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)copy:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl copyWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
 - (void)hasClipboardContent:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [_impl hasClipboardContentWithResolve:resolve reject:rejecter(reject)];

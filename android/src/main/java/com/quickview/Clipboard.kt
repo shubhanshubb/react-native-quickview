@@ -1,5 +1,6 @@
 package com.quickview
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -23,6 +24,11 @@ class Clipboard(private val context: Context, private val files: ContentFiles) {
     val trimmed = text.trim()
     if (LINK.matches(trimmed)) return trimmed
     return Uri.fromFile(File(newDirectory(), "Pasted text.txt").apply { writeText(text) }).toString()
+  }
+
+  fun write(file: File) {
+    val uri = LocalFiles.shareable(context, file)
+    manager.setPrimaryClip(ClipData.newUri(context.contentResolver, file.name, uri))
   }
 
   private fun newDirectory(): File {

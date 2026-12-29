@@ -1,6 +1,7 @@
 import {
   canPreview,
   clearCache,
+  copy,
   download,
   getCacheSize,
   getThumbnail,
@@ -10,6 +11,7 @@ import {
   openGallery,
   pick,
   readClipboard,
+  save,
   share,
 } from './api';
 
@@ -19,6 +21,8 @@ const QuickView = {
   canPreview,
   download,
   share,
+  save,
+  copy,
   pick,
   getThumbnail,
   hasClipboardContent,
@@ -34,9 +38,18 @@ export {
   type QuickViewThumbnailProps,
 } from './QuickViewThumbnail';
 export { QuickViewEmbed, type QuickViewEmbedProps } from './QuickViewEmbed';
+export {
+  QuickViewGrid,
+  type GridFile,
+  type GridFilter,
+  type QuickViewGridProps,
+} from './QuickViewGrid';
+export { QuickViewMenu, type QuickViewMenuProps } from './QuickViewMenu';
+export type { MenuAction, MenuFile, MenuItem } from './menu';
 export { QuickViewError, type QuickViewErrorCode } from './errors';
 export type {
   CanPreviewOptions,
+  CopyOptions,
   DownloadOptions,
   DownloadProgress,
   GalleryFile,
@@ -45,6 +58,7 @@ export type {
   OpenOptions,
   PickedFile,
   PickOptions,
+  SaveOptions,
   ShareOptions,
   SourceRect,
   ThumbnailOptions,

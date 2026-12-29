@@ -18,6 +18,7 @@ import { ClipboardCard } from './ClipboardCard';
 import { DocumentScreen } from './DocumentScreen';
 import { describeError } from './describeError';
 import { formatBytes } from './formatBytes';
+import { GridScreen } from './GridScreen';
 import { HAS_SAMPLE_SERVER, SERVER } from './server';
 import { StorageScreen } from './StorageScreen';
 import { FileTile, type SampleFile } from './FileTile';
@@ -59,6 +60,8 @@ function file(
   return { path, name: path, detail, icon };
 }
 
+const ACTION_DONE = { share: 'Shared', save: 'Saved', copy: 'Copied' };
+
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
 export default function App() {
@@ -71,7 +74,7 @@ export default function App() {
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [controller, setController] = useState<AbortController | null>(null);
   const [screen, setScreen] = useState<
-    'home' | 'chat' | 'storage' | 'document'
+    'home' | 'chat' | 'storage' | 'document' | 'grid'
   >('home');
   const [stored, setStored] = useState(0);
   const downloading = controller !== null;
@@ -204,6 +207,9 @@ export default function App() {
   if (screen === 'chat') {
     return <ChatScreen onBack={() => setScreen('home')} />;
   }
+  if (screen === 'grid') {
+    return <GridScreen onBack={() => setScreen('home')} />;
+  }
   if (screen === 'document') {
     return <DocumentScreen onBack={() => setScreen('home')} />;
   }
@@ -239,6 +245,13 @@ export default function App() {
               busy={opening === item.path}
               disabled={opening !== null}
               onPress={(rect) => openFile(item.path, rect)}
+              onMenuAction={(action) =>
+                setResult('files', {
+                  ok: true,
+                  text: `${ACTION_DONE[action]} ${item.name}`,
+                })
+              }
+              onMenuError={(error) => setResult('files', describeError(error))}
             />
           ))}
           <View style={styles.gridResult}>
@@ -253,6 +266,12 @@ export default function App() {
             detail="Thumbnails, uploads and pasted files"
             action="Open"
             onPress={() => setScreen('chat')}
+          />
+          <Row
+            title="Grid"
+            detail="Photos and files, with filters and a mosaic"
+            action="Open"
+            onPress={() => setScreen('grid')}
           />
           <Row
             title="Gallery"
@@ -470,6 +489,9 @@ export default function App() {
             onPress={() => setScreen('storage')}
           />
         </Section>
+        <Text style={[styles.author, { color: theme.muted }]}>
+          Made by Shubhanshu Barnwal
+        </Text>
       </ScrollView>
       <ClipboardCard onPreview={previewClipboard} />
     </View>
@@ -484,6 +506,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     paddingHorizontal: 16,
   },
+  author: { marginTop: 28, fontSize: 13, textAlign: 'center' },
   title: { marginLeft: 4, fontSize: 34, fontWeight: '800' },
   subtitle: { marginTop: 4, marginLeft: 4, fontSize: 16, lineHeight: 22 },
   grid: {

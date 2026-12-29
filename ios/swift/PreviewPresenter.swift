@@ -38,6 +38,8 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   private var indexObservation: NSKeyValueObservation?
   /// Weak, because React Native may remove the thumbnail while we're open.
   private weak var sourceView: UIView?
+  /// Set if a tile of a grid was tapped. Every file has its own tile then.
+  private weak var grid: QuickviewGridImpl?
   private let onClose: () -> Void
 
   private init(
@@ -66,6 +68,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       firstIndex: index,
       sourceView: controller.view.window.flatMap { findView(in: $0, matching: sourceRect) },
       onClose: onClose)
+    presenter.grid = QuickviewGridImpl.takeOrigin(index: index, rect: sourceRect)
     active = presenter
     let preview = QLPreviewController()
     preview.dataSource = presenter
@@ -78,6 +81,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       guard next != current, items.indices.contains(next) else { return }
       current = next
       presenter?.refreshWhenSettled()
+      presenter?.grid?.reveal(next)
       onIndexChange(next)
     }
     controller.present(preview, animated: true, completion: onPresented)
@@ -141,6 +145,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
 
   /// QuickLook zooms out of this view, and back into it on close.
   func previewController(_ controller: QLPreviewController, transitionViewFor item: QLPreviewItem) -> UIView? {
+    if let grid { return grid.tile(at: controller.currentPreviewItemIndex) }
     // The thumbnail belongs to the first file only.
     guard controller.currentPreviewItemIndex == firstIndex, sourceView?.window != nil else { return nil }
     return sourceView

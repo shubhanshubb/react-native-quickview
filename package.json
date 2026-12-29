@@ -51,6 +51,10 @@
   },
   "author": "Shubhanshu Barnwal <connect@shubhanshubb.dev> (https://shubhanshubb.dev)",
   "license": "MIT",
+  "funding": {
+    "type": "individual",
+    "url": "https://buymeacoffee.com/shubhanshubb"
+  },
   "bugs": {
     "url": "https://github.com/shubhanshubb/react-native-quickview/issues"
   },
@@ -122,6 +126,12 @@
       "components": {
         "QuickviewEmbedView": {
           "className": "QuickviewEmbedView"
+        },
+        "QuickviewGridView": {
+          "className": "QuickviewGridView"
+        },
+        "QuickviewMenuView": {
+          "className": "QuickviewMenuView"
         }
       }
     }

@@ -85,6 +85,7 @@ class QuickviewActivity : AppCompatActivity() {
     pager = GalleryPager(this, session.items, session.index, ::createPage) {
       session.index = it
       showBars()
+      session.grid?.get()?.reveal(it)
       session.onIndexChange(it)
     }
     frame = TransitionFrame(this)
@@ -92,6 +93,8 @@ class QuickviewActivity : AppCompatActivity() {
     frame.onClosing = {
       // Don't let the sound run on during the closing animation.
       pager.current?.pause()
+      // Shrink into the tile of the file that is showing now.
+      session.grid?.let { grid -> frame.source = grid.get()?.rectOf(pager.index) }
       session.close()
     }
     frame.onClosed = {

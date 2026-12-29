@@ -2,12 +2,14 @@ import Native from './NativeQuickview';
 import { QuickViewError, toQuickViewError } from './errors';
 import type {
   CanPreviewOptions,
+  CopyOptions,
   DownloadOptions,
   OpenClipboardOptions,
   OpenGalleryOptions,
   OpenOptions,
   PickedFile,
   PickOptions,
+  SaveOptions,
   ShareOptions,
   ThumbnailOptions,
 } from './types';
@@ -250,6 +252,40 @@ export async function share(options: ShareOptions): Promise<boolean> {
   }
   try {
     return await Native.share(options.uri);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/**
+ * Saves a file to the device. On iOS, photos and videos go to Photos, and the
+ * user chooses a folder for other files. On Android, they go to Pictures,
+ * Movies, Music or Downloads. Resolves to false if the user cancels.
+ */
+export async function save(options: SaveOptions): Promise<boolean> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'save() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    return await Native.save(options.uri);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/** Copies a file, so that it can be pasted in another app. */
+export async function copy(options: CopyOptions): Promise<void> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'copy() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    await Native.copy(options.uri);
   } catch (error) {
     throw toQuickViewError(error);
   }

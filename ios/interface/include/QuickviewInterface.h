@@ -1,5 +1,6 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -87,6 +88,15 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
              resolve:(QuickviewResolve)resolve
               reject:(QuickviewReject)reject NS_SWIFT_NAME(share(uri:resolve:reject:));
 
+/// Resolves to false if the user cancels.
+- (void)saveWithUri:(NSString *)uri
+            resolve:(QuickviewResolve)resolve
+             reject:(QuickviewReject)reject NS_SWIFT_NAME(save(uri:resolve:reject:));
+
+- (void)copyWithUri:(NSString *)uri
+            resolve:(QuickviewResolve)resolve
+             reject:(QuickviewReject)reject NS_SWIFT_NAME(copy(uri:resolve:reject:));
+
 - (void)clearCacheWithResolve:(QuickviewResolve)resolve
                        reject:(QuickviewReject)reject NS_SWIFT_NAME(clearCache(resolve:reject:));
 
@@ -105,6 +115,44 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 
 /// Nil shows nothing.
 - (void)showWithUri:(nullable NSString *)uri NS_SWIFT_NAME(show(uri:));
+
+@end
+
+/// What QuickviewGridView.mm calls and QuickviewGridImpl.swift implements.
+@protocol QuickviewGridInterface <NSObject>
+
+/// `rect` is in window coordinates.
+@property (nonatomic, copy, nullable) void (^onPress)(NSInteger index, CGRect rect);
+@property (nonatomic, copy, nullable) void (^onFilter)(NSInteger index);
+@property (nonatomic, copy, nullable) void (^onEnd)(void);
+
+/// Each file is GridFile from QuickviewGridViewNativeComponent.ts.
+- (void)showWithFiles:(NSArray<NSDictionary<NSString *, id> *> *)files
+              headers:(NSDictionary<NSString *, NSString *> *)headers NS_SWIFT_NAME(show(files:headers:));
+
+/// `layout` is 'grid', 'mosaic' or 'list'.
+- (void)arrangeWithLayout:(NSString *)layout
+                  columns:(NSInteger)columns
+                  spacing:(CGFloat)spacing
+             cornerRadius:(CGFloat)cornerRadius
+                tileColor:(nullable UIColor *)tileColor
+    NS_SWIFT_NAME(arrange(layout:columns:spacing:cornerRadius:tileColor:));
+
+/// No titles hides the bar.
+- (void)setFilters:(NSArray<NSString *> *)titles selected:(NSInteger)selected NS_SWIFT_NAME(setFilters(_:selected:));
+
+/// Each entry is a MenuEntry from QuickviewMenuViewNativeComponent.ts.
+- (void)setMenu:(NSArray<NSDictionary<NSString *, id> *> *)entries NS_SWIFT_NAME(setMenu(_:));
+@property (nonatomic, copy, nullable) void (^onMenu)(NSInteger index, NSString *item);
+
+@end
+
+@protocol QuickviewMenuInterface <NSObject>
+
+@property (nonatomic, copy, nullable) void (^onSelect)(NSString *item);
+
+- (void)attachToView:(UIView *)view NS_SWIFT_NAME(attach(to:));
+- (void)setMenu:(NSArray<NSDictionary<NSString *, id> *> *)entries NS_SWIFT_NAME(setMenu(_:));
 
 @end
 

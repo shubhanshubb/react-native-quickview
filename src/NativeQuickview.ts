@@ -81,6 +81,9 @@ export interface Spec extends TurboModule {
   download(options: NativeDownloadOptions): Promise<string | null>;
   cancelDownload(id: string): void;
   share(uri: string): Promise<boolean>;
+  /** Resolves to false if the user cancels. */
+  save(uri: string): Promise<boolean>;
+  copy(uri: string): Promise<void>;
   clearCache(): Promise<void>;
   /** Bytes. */
   getCacheSize(): Promise<number>;

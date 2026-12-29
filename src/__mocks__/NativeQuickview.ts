@@ -23,6 +23,8 @@ export default {
   download: jest.fn(),
   cancelDownload: jest.fn(),
   share: jest.fn(),
+  save: jest.fn(),
+  copy: jest.fn(),
   clearCache: jest.fn(),
   getCacheSize: jest.fn(),
   hasClipboardContent: jest.fn(),

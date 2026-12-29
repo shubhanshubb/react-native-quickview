@@ -2,6 +2,7 @@ package com.quickview
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -40,6 +41,14 @@ object SaveToDevice {
     }
     return folder
   }
+
+  /** Before Android 10, saving without a permission needs a place that the user chose. */
+  fun chooseDestination(file: File): Intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+    .addCategory(Intent.CATEGORY_OPENABLE)
+    .setType(LocalFiles.mimeType(file))
+    .putExtra(Intent.EXTRA_TITLE, file.name)
+
+  const val REQUEST_CODE = 47_302
 
   fun copy(context: Context, file: File, destination: Uri) {
     val output = context.contentResolver.openOutputStream(destination)

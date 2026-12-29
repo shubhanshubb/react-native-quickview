@@ -139,3 +139,13 @@ export type ShareOptions = {
   /** A local file. Download remote files first. */
   uri: string;
 };
+
+export type SaveOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+};
+
+export type CopyOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+};

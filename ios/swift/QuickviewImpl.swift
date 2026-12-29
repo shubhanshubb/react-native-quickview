@@ -178,6 +178,24 @@ import QuickviewInterface
     }
   }
 
+  public func save(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      FileSaver.save(try LocalFile.existing(uri), from: Self.topViewController) { result in
+        switch result {
+        case .success(let saved): resolve(saved)
+        case .failure(let error): reject(error.code.rawValue, error.message)
+        }
+      }
+    }
+  }
+
+  public func copy(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      try Clipboard.write(try LocalFile.existing(uri))
+      resolve(nil)
+    }
+  }
+
   public func hasClipboardContent(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
     onMain(reject) { resolve(Clipboard.hasContent) }
   }

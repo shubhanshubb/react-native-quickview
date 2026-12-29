@@ -30,6 +30,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   private val filePicker = FilePicker(context, contentFiles)
   /** Set while a picker is open. Main thread only. */
   private var picking: Promise? = null
+  /** Set while the user chooses where to save a file. Main thread only. */
+  private var saving: Pair<File, Promise>? = null
   @Volatile private var invalidated = false
 
   init {
@@ -105,6 +107,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
           }
         }
       )
+      session.grid = GridView.takeOrigin(first, sourceRect)
       options.forEachIndexed { position, item ->
         val uri = item.getString("uri")!!
         // JavaScript downloads remote files, and passes them to setGalleryFile.
@@ -234,6 +237,40 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     promise.resolve(true)
   }
 
+  override fun save(uri: String, promise: Promise) = withFile(uri, promise) { file ->
+    if (Build.VERSION.SDK_INT >= 29) {
+      inBackground(promise) {
+        SaveToDevice.save(context, file)
+        promise.resolve(true)
+      }
+      return@withFile
+    }
+    if (saving != null) throw QuickviewException(QuickviewException.BUSY, "Another file is being saved.")
+    val activity = context.currentActivity ?: throw noActivity()
+    try {
+      activity.startActivityForResult(SaveToDevice.chooseDestination(file), SaveToDevice.REQUEST_CODE)
+    } catch (error: ActivityNotFoundException) {
+      throw FilePicker.noPicker(error)
+    }
+    saving = file to promise
+  }
+
+  private fun finishSaving(resultCode: Int, data: Intent?) {
+    val (file, promise) = saving ?: return
+    saving = null
+    val destination = data?.data?.takeIf { resultCode == Activity.RESULT_OK && it.scheme == "content" }
+    if (destination == null) return promise.resolve(false)
+    inBackground(promise) {
+      SaveToDevice.copy(context, file, destination)
+      promise.resolve(true)
+    }
+  }
+
+  override fun copy(uri: String, promise: Promise) = withFile(uri, promise) { file ->
+    clipboard.write(file)
+    promise.resolve(null)
+  }
+
   override fun clearCache(promise: Promise) = inBackground(promise) {
     val root = LocalFiles.cacheRoot(context)
     if (root.exists() && !root.deleteRecursively()) {
@@ -269,6 +306,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     }
 
   override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode == SaveToDevice.REQUEST_CODE) return finishSaving(resultCode, data)
     if (requestCode != FilePicker.REQUEST_CODE) return
     val promise = picking ?: return
     picking = null

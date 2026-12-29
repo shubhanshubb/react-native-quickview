@@ -11,6 +11,7 @@ class QuickviewException(val code: String, message: String) : Exception(message)
     const val IO = "E_IO"
     const val NETWORK = "E_NETWORK"
     const val NO_ACTIVITY = "E_NO_VIEW_CONTROLLER"
+    const val PERMISSION = "E_PERMISSION"
     const val TOO_LARGE = "E_TOO_LARGE"
     const val UNSUPPORTED = "E_UNSUPPORTED"
     /** Internal. Never reaches JS. */

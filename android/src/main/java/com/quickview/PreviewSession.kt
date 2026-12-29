@@ -1,6 +1,7 @@
 package com.quickview
 
 import java.io.File
+import java.lang.ref.WeakReference
 
 class PreviewItem(val title: String?, val subtitle: String?, val caption: String?, file: File? = null) {
   /** Null while it is downloading, or if it `failed`. */
@@ -28,6 +29,9 @@ class PreviewSession(
   /** Read from other threads. */
   @Volatile var closed = false
     private set
+
+  /** Set if a tile of a grid was tapped. Every file has its own tile then. */
+  var grid: WeakReference<GridView>? = null
 
   /** Set by the viewer. */
   var onItemChanged: ((Int) -> Unit)? = null

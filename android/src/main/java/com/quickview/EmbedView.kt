@@ -9,15 +9,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
-import com.facebook.react.uimanager.UIManagerHelper
-import com.facebook.react.uimanager.events.Event
 import com.quickview.viewer.FileView
 import com.quickview.viewer.ViewerColors
 import java.io.File
@@ -25,7 +21,7 @@ import java.util.concurrent.Executors
 
 /** Shows a file inside a React Native screen. */
 @SuppressLint("ViewConstructor")
-class EmbedView(private val reactContext: ThemedReactContext) : FrameLayout(reactContext), FileView.Listener {
+class EmbedView(context: ThemedReactContext) : HostView(context), FileView.Listener {
   private var uri = ""
   private var content: FileView? = null
   private var pageLabel: TextView? = null
@@ -105,13 +101,6 @@ class EmbedView(private val reactContext: ThemedReactContext) : FrameLayout(reac
     putString("message", error.message ?: error.javaClass.simpleName)
   })
 
-  // The replacement doesn't exist in React Native 0.80.
-  @Suppress("DEPRECATION")
-  private fun emit(name: String, data: WritableMap) {
-    val surface = UIManagerHelper.getSurfaceId(this)
-    UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)?.dispatchEvent(FileEvent(surface, id, name, data))
-  }
-
   /** While a finger is on content that moves by itself, the screen around it stays still. */
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     val action = event.actionMasked
@@ -123,19 +112,6 @@ class EmbedView(private val reactContext: ThemedReactContext) : FrameLayout(reac
     return super.dispatchTouchEvent(event)
   }
 
-  /** React Native lays out its own views only, and ignores requests from inside this one. */
-  override fun requestLayout() {
-    super.requestLayout()
-    // Also called by the superclass's constructor.
-    if (width == 0 || height == 0) return
-    post {
-      measure(
-        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-      )
-      layout(left, top, right, bottom)
-    }
-  }
-
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
     content?.pause()
@@ -145,14 +121,6 @@ class EmbedView(private val reactContext: ThemedReactContext) : FrameLayout(reac
   override fun onWindowVisibilityChanged(visibility: Int) {
     super.onWindowVisibilityChanged(visibility)
     if (visibility != View.VISIBLE) content?.pause()
-  }
-
-  private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-  private class FileEvent(surface: Int, view: Int, private val name: String, private val data: WritableMap) :
-    Event<FileEvent>(surface, view) {
-    override fun getEventName() = name
-    override fun getEventData() = data
   }
 
   private companion object {
