@@ -16,10 +16,12 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 - (void)previewWithUri:(NSString *)uri
                  title:(nullable NSString *)title
             sourceRect:(CGRect)sourceRect
+            viewerMenu:(NSDictionary<NSString *, id> *)viewerMenu
+          onMenuSelect:(void (^)(NSString *item, NSInteger index, NSString *uri))onMenuSelect
                onClose:(void (^)(void))onClose
                resolve:(QuickviewResolve)resolve
-                reject:(QuickviewReject)reject 
-    NS_SWIFT_NAME(preview(uri:title:sourceRect:onClose:resolve:reject:));
+                reject:(QuickviewReject)reject
+    NS_SWIFT_NAME(preview(uri:title:sourceRect:viewerMenu:onMenuSelect:onClose:resolve:reject:));
 
 /// Each file is NativeGalleryFile from NativeQuickview.ts.
 - (void)openGalleryWithId:(NSString *)identifier
@@ -27,11 +29,13 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                     index:(NSInteger)index
                sourceRect:(CGRect)sourceRect
                thumbnails:(BOOL)thumbnails
+               viewerMenu:(NSDictionary<NSString *, id> *)viewerMenu
+             onMenuSelect:(void (^)(NSString *item, NSInteger index, NSString *uri))onMenuSelect
             onIndexChange:(void (^)(NSInteger index))onIndexChange
                   onClose:(void (^)(void))onClose
                   resolve:(QuickviewResolve)resolve
                    reject:(QuickviewReject)reject
-    NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:thumbnails:onIndexChange:onClose:resolve:reject:));
+    NS_SWIFT_NAME(openGallery(id:files:index:sourceRect:thumbnails:viewerMenu:onMenuSelect:onIndexChange:onClose:resolve:reject:));
 
 /// Adds to the end of the open gallery.
 - (void)addGalleryFilesWithId:(NSString *)identifier

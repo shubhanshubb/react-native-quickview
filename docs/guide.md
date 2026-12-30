@@ -7,9 +7,11 @@ Every option, for when the [README](../README.md) isn't enough.
 - [Open one file](#open-one-file)
 - [Gallery](#gallery)
 - [Grid](#grid)
+- [Collage](#collage)
 - [Chat](#chat)
 - [Embedded preview](#embedded-preview)
 - [Video thumbnail](#video-thumbnail)
+- [Your own options in the viewer](#your-own-options-in-the-viewer)
 - [Menus](#menus)
 - [Other things it can do](#other-things-it-can-do)
 - [Damaged and locked files](#damaged-and-locked-files)
@@ -182,6 +184,40 @@ Other:
 - `linkPreviews`: loads the title and image of links from their pages. Default: `true`.
 - `showErrors`, `showThumbnails`, `downloadOptions`, `backLabel`.
 
+## Collage
+
+```jsx
+import { QuickViewCollage } from 'react-native-quickview';
+
+<QuickViewCollage files={[{ uri: photo }, { uri: video }]} />;
+```
+
+Shows up to four photos and videos in one box, and "+3" on the last one if there are more. A tap opens the gallery at that file. The gallery has all of the files.
+
+**Your own style**
+
+```jsx
+<QuickViewCollage
+  files={files}
+  spacing={6}
+  style={{ borderRadius: 24, borderWidth: 2, borderColor: '#1565D8' }}
+  tileStyle={{ borderRadius: 12 }}
+/>
+```
+
+### All props of QuickViewCollage
+
+- `files`: the same as in the [gallery](#gallery). A video without a `thumbnail` gets one, also from a URL.
+- `maxTiles`: from 1 to 5. Default: 4.
+- `spacing`: between the tiles. Default: 2.
+- `style`: the box. The default is full width, 4:3, with rounded corners.
+- `tileStyle`, `tileColor`, `moreTextStyle`: each tile, the color behind it, and the "+3".
+- `menuActions`, `menuItems`, `menuLabels`: what a long press shows, as in [menus](#menus). Default: Share, Save and Copy. `menuActions={[]}` removes those. [The viewer](#your-own-options-in-the-viewer) has your options too.
+- `onMenuItemPress(id, file, index)`, `onMenuActionComplete(action, file, index)`.
+- `onFilePress(file, index)`: replaces opening the gallery.
+- `onIndexChange`, `onEndReached`, `onClose`, `onDownloadProgress`, `onError`.
+- `showErrors`, `showThumbnails`, `downloadOptions`. The headers in `downloadOptions` aren't used to make video thumbnails, so pass a `thumbnail` for videos that need them.
+
 ## Chat
 
 **Links in messages**
@@ -276,15 +312,48 @@ import { QuickViewThumbnail } from 'react-native-quickview';
 
 Tapping it plays the video in the native player. Closing the player stops it. Your screen needs no modal and no video component.
 
+**Sideways video:** on Android, the player has a button for it. On iOS, the video turns with the phone if your app allows landscape: turn on Landscape Left and Landscape Right for your app's target in Xcode, under **General > Deployment Info**. Your other screens can then turn too.
+
 ### All props
 
 It takes every option of `open()` except `sourceRect`, and:
 
-- `thumbnail`: your image. For local files one is created.
+- `thumbnail`: your image. Without it, one is created for local files and for videos.
 - `playButton`: whether to show the button. Default: `true` for videos.
 - `style`, `playButtonStyle`, `playIconColor`.
 - `renderPlayButton({ opening })`: your own button.
 - `accessibilityLabel`, `onError(error)`.
+
+## Your own options in the viewer
+
+```jsx
+await QuickView.openGallery({
+  files,
+  menuItems: [
+    { id: 'favourite', title: 'Favourite', icon: 'heart' },
+    {
+      id: 'comment',
+      title: 'Comment',
+      icon: 'text.bubble',
+      closesViewer: true,
+    },
+    { id: 'delete', title: 'Delete', icon: 'trash', destructive: true },
+  ],
+  onMenuItemPress: (id, file, index) => console.log(id, file.uri),
+});
+```
+
+They are behind a button with three dots. This works in `open()`, `openGallery()`, `QuickViewGrid`, `QuickViewCollage` and `QuickViewThumbnail`. The grid and the collage show the same options on a long press.
+
+- `menuPlacement`: `'menu'` (default), or `'footer'` for buttons at the bottom, as in Apple's Photos. Your options come first, and the last destructive one has a button of its own. On iOS, what doesn't fit goes behind three dots. Buttons show the `icon`. On Android, these have one: `square.and.arrow.up`, `square.and.arrow.down`, `doc.on.doc`, `pencil`, `trash`, `text.bubble`, `heart`, `star` and `info.circle`. Others show their `title`.
+- `closesViewer`: closes the viewer before `onMenuItemPress` is called. Use it if the option opens a screen of your app, which would be behind the viewer otherwise.
+- `menuActions`: default on iOS: `['save', 'copy']`, with Save to Gallery for photos and videos. Default on Android: none, because Save and Share have their own buttons there. `[]` removes them.
+- `menuLabels`: translations.
+- `onMenuItemPress`: gets `(id)` in `open()` and the thumbnail, and `(id, file, index)` elsewhere.
+- `onMenuActionComplete(action)`, or `(action, file, index)`.
+- `showThumbnails: false` hides the gallery's row of small images.
+
+QuickLook's own Share button on iOS can't be removed.
 
 ## Menus
 
@@ -305,7 +374,20 @@ import { QuickViewMenu } from 'react-native-quickview';
 
 A long press opens the system's own menu with Share, Save and Copy, and your options below. The grid has the same menu.
 
-For a button that opens a menu, use `openOn="press"` and leave out `file`.
+**A menu list on a button:** use `openOn="press"` and leave out `file`. It then shows only your own options:
+
+```jsx
+<QuickViewMenu
+  openOn="press"
+  menuItems={[
+    { id: 'edit', title: 'Edit', icon: 'pencil' },
+    { id: 'delete', title: 'Delete', icon: 'trash', destructive: true },
+  ]}
+  onMenuItemPress={(id) => console.log(id)}
+>
+  <Text>Options</Text>
+</QuickViewMenu>
+```
 
 ### All props
 
@@ -363,13 +445,13 @@ This deletes only QuickView's copies, never the user's files. `example/src/Stora
 - `copy({ uri })`: puts the file on the clipboard.
 - `unzip({ uri, password })`: every file in a ZIP. Fails with `E_PASSWORD` if it needs one, or if yours is wrong.
 - `pick({ type, multiple, mimeTypes })`: each file has a `uri`, `name`, `size` and `mimeType`. Empty if the user cancels.
-- `getThumbnail({ uri, width, height })`: the `file://` URI of a small image. Fails with `E_UNSUPPORTED` if there is none.
+- `getThumbnail({ uri, width, height })`: the `file://` URI of a small image, of a local file or the URL of a video. Fails with `E_UNSUPPORTED` if there is none.
 - `hasClipboardContent({ onlyNew })`: doesn't read it, so nobody is asked for permission. With `onlyNew`, `true` only once for everything that is copied.
 - `openClipboard(options)`: `false` if there was nothing to show.
 - `readClipboard()`: a copied link, or a `file://` URI. `null` if there was nothing.
 - `getCacheSize()`, `clearCache()`.
 
-`share`, `save`, `copy`, `unzip` and `getThumbnail` need a local file. Call `download()` first.
+`share`, `save`, `copy` and `unzip` need a local file, and so does `getThumbnail` unless it is a video. Call `download()` first.
 
 ### About picked files
 

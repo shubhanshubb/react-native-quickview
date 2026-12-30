@@ -3,6 +3,7 @@ import Native from './NativeQuickview';
 import { QuickViewError, toQuickViewError } from './errors';
 import { baseName, extensionOf, kindOf } from './fileKind';
 import { showError } from './toast';
+import { followViewerMenu, viewerMenu } from './viewerMenu';
 import type {
   ClipboardContentOptions,
   CanPreviewOptions,
@@ -33,6 +34,10 @@ let nextId = 0;
 const createId = () => String(++nextId);
 
 export const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
+
+/** Of remote files, only videos can be read without downloading them. */
+export const canMakeThumbnail = (uri: string) =>
+  !isRemote(uri) || kindOf(baseName(uri)) === 'video';
 
 const cancelled = () =>
   new QuickViewError('E_CANCELLED', 'The download was cancelled.');
@@ -117,6 +122,9 @@ export async function open(options: OpenOptions): Promise<void> {
   return reporting(options.showErrors, () => openOne(options));
 }
 
+/** Files opened in another app never report that they were closed. */
+let stopLast: (() => void) | undefined;
+
 async function openOne(options: OpenOptions): Promise<void> {
   const { uri, fileName, onClose, onDownloadProgress, downloadOptions } =
     options;
@@ -138,14 +146,23 @@ async function openOne(options: OpenOptions): Promise<void> {
   }
 
   const id = createId();
-  const subscription = onClose
-    ? Native.onClose((event) => {
-        if (event.id === id) {
-          subscription?.remove();
-          onClose();
-        }
-      })
-    : null;
+  const menu = followViewerMenu(
+    id,
+    options,
+    (item) => options.onMenuItemPress?.(item),
+    (action) => options.onMenuActionComplete?.(action)
+  );
+  const subscription = Native.onClose((event) => {
+    if (event.id === id) {
+      stop();
+      onClose?.();
+      menu.closed();
+    }
+  });
+  const stop = () => {
+    menu.remove();
+    subscription.remove();
+  };
 
   const externalApp = options.externalApp ?? 'ask';
   try {
@@ -160,10 +177,14 @@ async function openOne(options: OpenOptions): Promise<void> {
         caption: options.caption,
         externalApp,
         sourceRect: options.sourceRect,
+        viewerMenu: viewerMenu(options),
       });
     }
+    // Only one can be open at a time.
+    stopLast?.();
+    stopLast = stop;
   } catch (error) {
-    subscription?.remove();
+    stop();
     throw toQuickViewError(error);
   }
 }
@@ -307,7 +328,16 @@ export async function openMany(
     ? await fetchAt(index, options.onDownloadProgress)
     : first.uri;
 
+  const menu = followViewerMenu(
+    id,
+    options,
+    (item, position) =>
+      options.onMenuItemPress?.(item, files[position]!, position),
+    (action, position) =>
+      options.onMenuActionComplete?.(action, files[position]!, position)
+  );
   const subscriptions = [
+    menu,
     Native.onIndexChange((event) => {
       if (event.id === id) {
         current = event.index;
@@ -320,6 +350,7 @@ export async function openMany(
       if (event.id === id) {
         stop();
         options.onClose?.();
+        menu.closed();
       }
     }),
   ];
@@ -337,7 +368,8 @@ export async function openMany(
       })),
       index,
       options.sourceRect ?? null,
-      files.length > 1 && (options.showThumbnails ?? true)
+      files.length > 1 && (options.showThumbnails ?? true),
+      viewerMenu(options)
     );
   } catch (error) {
     stop();
@@ -458,10 +490,10 @@ export async function unzipAsking(
  * E_UNSUPPORTED for files that have none, so show an icon for those.
  */
 export async function getThumbnail(options: ThumbnailOptions): Promise<string> {
-  if (isRemote(options.uri)) {
+  if (!canMakeThumbnail(options.uri)) {
     throw new QuickViewError(
       'E_INVALID_URI',
-      'getThumbnail() needs a local file. Call download() first.'
+      'getThumbnail() needs a local file or the URL of a video. Call download() first.'
     );
   }
   try {

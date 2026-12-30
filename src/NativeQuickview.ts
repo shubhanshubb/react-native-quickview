@@ -26,6 +26,8 @@ export type NativePreviewOptions = {
   externalApp: string;
   /** SourceRect from types.ts. */
   sourceRect?: CodegenTypes.UnsafeObject;
+  /** ViewerMenu from viewerMenu.ts. */
+  viewerMenu: CodegenTypes.UnsafeObject;
 };
 
 export type NativeGalleryFile = {
@@ -59,6 +61,14 @@ export type NativeIndexEvent = {
   index: number;
 };
 
+export type NativeMenuEvent = {
+  id: string;
+  index: number;
+  item: string;
+  /** The local file that is showing. Empty if there is none yet. */
+  uri: string;
+};
+
 export type NativeWebPageOptions = {
   id: string;
   url: string;
@@ -84,7 +94,8 @@ export interface Spec extends TurboModule {
     files: Array<NativeGalleryFile>,
     index: number,
     sourceRect: CodegenTypes.UnsafeObject | null,
-    thumbnails: boolean
+    thumbnails: boolean,
+    viewerMenu: CodegenTypes.UnsafeObject
   ): Promise<void>;
   /** At the end of the open gallery. */
   addGalleryFiles(id: string, files: Array<NativeGalleryFile>): void;
@@ -124,6 +135,7 @@ export interface Spec extends TurboModule {
 
   readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeProgressEvent>;
   readonly onIndexChange: CodegenTypes.EventEmitter<NativeIndexEvent>;
+  readonly onViewerMenuSelect: CodegenTypes.EventEmitter<NativeMenuEvent>;
   readonly onClose: CodegenTypes.EventEmitter<NativeCloseEvent>;
 }
 

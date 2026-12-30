@@ -10,8 +10,11 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
   private var items: [PreviewItem]
   private let images = GridImages()
   private let collection: UICollectionView
-  /// Keeps the images readable on any page.
+  /// Keeps the images readable on a page. Photos and videos don't need it.
   private let glass = UIVisualEffectView(effect: ThumbnailStrip.effect)
+  /// Lets the images fade out at both ends.
+  private let fade = UIView()
+  private let fadeMask = CAGradientLayer()
   private let onSelect: (Int) -> Void
   private var selected: Int
   /// True from the first touch until the row stops.
@@ -37,10 +40,14 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
     // Cells prepared outside the screen would keep an old highlight.
     collection.isPrefetchingEnabled = false
     collection.decelerationRate = .fast
-    glass.clipsToBounds = true
-    glass.layer.cornerRadius = 18
-    glass.layer.cornerCurve = .continuous
-    glass.contentView.addSubview(collection)
+    Self.round(glass, radius: 18)
+    fadeMask.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
+    fadeMask.locations = [0, 0.08, 0.92, 1]
+    fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
+    fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
+    fade.layer.mask = fadeMask
+    fade.addSubview(collection)
+    glass.contentView.addSubview(fade)
     addSubview(glass)
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     tap.delegate = self
@@ -54,7 +61,9 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
     super.layoutSubviews()
     guard glass.frame != bounds else { return }
     glass.frame = bounds
-    collection.frame = glass.contentView.bounds
+    fade.frame = glass.contentView.bounds
+    fadeMask.frame = fade.bounds
+    collection.frame = fade.bounds
     // Lets the first and the last one reach the middle too.
     let side = max(0, (bounds.width - Self.tile.width) / 2)
     collection.contentInset = UIEdgeInsets(top: 0, left: side, bottom: 0, right: side)
@@ -62,11 +71,33 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
     center(animated: false)
   }
 
-  private static var effect: UIVisualEffect {
+  static var effect: UIVisualEffect {
     #if compiler(>=6.2)
-      if #available(iOS 26.0, *) { return UIGlassEffect() }
+      if #available(iOS 26.0, *) {
+        let glass = UIGlassEffect(style: .regular)
+        glass.isInteractive = true
+        return glass
+      }
     #endif
     return UIBlurEffect(style: .systemThinMaterial)
+  }
+
+  /// Clipping would cut off the light at the edge of the glass.
+  static func round(_ glass: UIVisualEffectView, radius: CGFloat) {
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        glass.cornerConfiguration = .corners(radius: .fixed(Double(radius)))
+        return
+      }
+    #endif
+    glass.clipsToBounds = true
+    glass.layer.cornerRadius = radius
+    glass.layer.cornerCurve = .continuous
+  }
+
+  func setGlass(_ visible: Bool) {
+    guard visible != (glass.effect != nil) else { return }
+    UIView.animate(withDuration: 0.25) { self.glass.effect = visible ? Self.effect : nil }
   }
 
   func add(_ more: [PreviewItem]) {

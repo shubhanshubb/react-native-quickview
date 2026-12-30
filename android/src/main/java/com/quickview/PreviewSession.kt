@@ -33,6 +33,8 @@ class PreviewSession(
   var index: Int,
   val onShown: () -> Unit,
   val onClosed: () -> Unit,
+  val menu: ViewerMenu,
+  val onMenuSelect: (index: Int, item: String, file: File?) -> Unit,
   val showThumbnails: Boolean = false,
   val onIndexChange: (Int) -> Unit = {}
 ) {

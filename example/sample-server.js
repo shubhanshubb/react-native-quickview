@@ -21,18 +21,30 @@ const TYPES = {
   '.wav': 'audio/wav',
 };
 
-function sendFile(res, name) {
+function sendFile(req, res, name) {
   // basename keeps requests inside ./samples.
   const file = path.join(SAMPLES, path.basename(name));
   if (!fs.existsSync(file)) {
     res.writeHead(404).end('Not found');
     return;
   }
-  res.writeHead(200, {
-    'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream',
-    'Content-Length': fs.statSync(file).size,
+  const { size } = fs.statSync(file);
+  const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
+  // iOS reads videos in parts.
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const start = Number(range?.[1] ?? 0);
+  const end = Math.min(Number(range?.[2] || size - 1), size - 1);
+  if (range && start > end) {
+    res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+    return;
+  }
+  res.writeHead(range ? 206 : 200, {
+    'Content-Type': type,
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    ...(range && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
   });
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file, { start, end }).pipe(res);
 }
 
 function sendSlowly(res) {
@@ -58,13 +70,13 @@ function handle(req, res) {
   if (pathname === '/slow.txt') {
     sendSlowly(res);
   } else if (pathname === '/no-extension') {
-    sendFile(res, 'report.pdf');
+    sendFile(req, res, 'report.pdf');
   } else if (pathname === '/redirect') {
     const { hostname } = new URL(`http://${req.headers.host}`);
     const location = `http://${hostname}:${OTHER_PORT}/report.pdf`;
     res.writeHead(302, { Location: location }).end();
   } else {
-    sendFile(res, decodeURIComponent(pathname));
+    sendFile(req, res, decodeURIComponent(pathname));
   }
 }
 

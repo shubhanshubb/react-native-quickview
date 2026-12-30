@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Alert,
 } from 'react-native';
 import QuickView, {
   QuickViewThumbnail,
@@ -137,6 +138,7 @@ export default function App() {
   const openGallery = () =>
     run('gallery', async () => {
       let last = 0;
+      let chosen = '';
       await QuickView.openGallery({
         files: [
           'gradient.png',
@@ -150,6 +152,25 @@ export default function App() {
           title: path,
           caption: path === 'gradient.png' ? 'Swipe for more files' : undefined,
         })),
+        menuPlacement: 'footer',
+        menuItems: [
+          { id: 'favourite', title: 'Favourite', icon: 'heart' },
+          {
+            id: 'comment',
+            title: 'Comment',
+            icon: 'text.bubble',
+            closesViewer: true,
+          },
+          { id: 'edit', title: 'Edit', icon: 'pencil' },
+          { id: 'delete', title: 'Delete', icon: 'trash', destructive: true },
+        ],
+        onMenuItemPress: (id, { title }) => {
+          if (id === 'comment') {
+            Alert.alert('Comment', `Write about ${title}`);
+          } else {
+            chosen = `${id}: ${title}`;
+          }
+        },
         onIndexChange: (index) => {
           last = index;
         },
@@ -158,7 +179,7 @@ export default function App() {
         onClose: () =>
           setResult('gallery', {
             ok: true,
-            text: `Closed on file ${last + 1} of 6`,
+            text: chosen || `Closed on file ${last + 1} of 6`,
           }),
       });
       return 'Opened';

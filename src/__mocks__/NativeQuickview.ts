@@ -37,5 +37,6 @@ export default {
   getThumbnail: jest.fn(),
   onDownloadProgress: createEmitter(),
   onIndexChange: createEmitter(),
+  onViewerMenuSelect: createEmitter(),
   onClose: createEmitter(),
 };

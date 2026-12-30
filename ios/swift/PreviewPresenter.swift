@@ -1,5 +1,6 @@
 import QuickLook
 import UIKit
+import UniformTypeIdentifiers
 
 final class PreviewItem: NSObject, QLPreviewItem {
   /// Shown for files that can't be loaded. QuickLook has no error page of its
@@ -11,6 +12,12 @@ final class PreviewItem: NSObject, QLPreviewItem {
   }
 
   private static let unavailableName = "quickview-unavailable.txt"
+  private var type: UTType? {
+    UTType(filenameExtension: previewItemURL?.pathExtension ?? label.lowercased())
+  }
+  var isPlayable: Bool { type?.conforms(to: .audiovisualContent) == true }
+  /// Saved to Photos, and not to Files.
+  var isMedia: Bool { type.map { $0.conforms(to: .image) || $0.conforms(to: .movie) } == true }
   var isUnavailable: Bool { previewItemURL?.lastPathComponent == Self.unavailableName }
 
   /// Nil while it is downloading. QuickLook shows a spinner for that.
@@ -62,6 +69,13 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   private var checked = Set<URL>()
   private weak var preview: QLPreviewController?
   private weak var strip: ThumbnailStrip?
+  private var stripBottom: NSLayoutConstraint?
+  private var stripTrailing: NSLayoutConstraint?
+  private let menu: ViewerMenu
+  private weak var menuBar: ViewerMenuBar?
+  private var menuCenter: NSLayoutConstraint?
+  private var menuTrailing: NSLayoutConstraint?
+  private let onMenuSelect: (String, Int, String) -> Void
   private var barTimer: Timer?
   private var lastTap = Date.distantPast
   private var indexObservation: NSKeyValueObservation?
@@ -72,8 +86,11 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   private let onClose: () -> Void
 
   private init(
-    items: [PreviewItem], id: String?, firstIndex: Int, sourceView: UIView?, onClose: @escaping () -> Void
+    items: [PreviewItem], id: String?, firstIndex: Int, sourceView: UIView?, menu: ViewerMenu,
+    onMenuSelect: @escaping (String, Int, String) -> Void, onClose: @escaping () -> Void
   ) {
+    self.menu = menu
+    self.onMenuSelect = onMenuSelect
     self.items = items
     self.id = id
     self.firstIndex = firstIndex
@@ -87,7 +104,9 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     index: Int = 0,
     sourceRect: CGRect,
     thumbnails: Bool = false,
+    menu: ViewerMenu,
     from controller: UIViewController,
+    onMenuSelect: @escaping (String, Int, String) -> Void,
     onIndexChange: @escaping (Int) -> Void = { _ in },
     onPresented: @escaping () -> Void,
     onClose: @escaping () -> Void
@@ -97,6 +116,8 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       id: id,
       firstIndex: index,
       sourceView: controller.view.window.flatMap { findView(in: $0, matching: sourceRect) },
+      menu: menu,
+      onMenuSelect: onMenuSelect,
       onClose: onClose)
     presenter.grid = QuickviewGridImpl.takeOrigin(index: index, rect: sourceRect)
     active = presenter
@@ -111,12 +132,16 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       guard next != current, presenter?.items.indices.contains(next) == true else { return }
       current = next
       presenter?.refreshWhenSettled()
+      presenter?.placeStrip(at: next)
       presenter?.strip?.select(next)
+      presenter?.showMenu(at: next)
       presenter?.grid?.reveal(next)
       presenter?.checkCurrent()
       onIndexChange(next)
     }
     if thumbnails { presenter.addStrip(to: preview, selected: index) }
+    if !menu.isEmpty { presenter.addMenu(to: preview, selected: index) }
+    if thumbnails || !menu.isEmpty { presenter.followTaps(on: preview) }
     controller.present(preview, animated: true) { [weak presenter] in
       presenter?.checkCurrent()
       onPresented()
@@ -159,19 +184,68 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     }
     strip.translatesAutoresizingMaskIntoConstraints = false
     preview.view.addSubview(strip)
+    let bottom = strip.bottomAnchor.constraint(equalTo: preview.view.safeAreaLayoutGuide.bottomAnchor)
+    let trailing = strip.trailingAnchor.constraint(equalTo: preview.view.trailingAnchor)
     NSLayoutConstraint.activate([
       strip.leadingAnchor.constraint(equalTo: preview.view.leadingAnchor, constant: 12),
-      strip.trailingAnchor.constraint(equalTo: preview.view.trailingAnchor, constant: -12),
+      trailing,
       strip.heightAnchor.constraint(equalToConstant: ThumbnailStrip.height),
-      // Above QuickLook's own buttons.
-      strip.bottomAnchor.constraint(equalTo: preview.view.safeAreaLayoutGuide.bottomAnchor, constant: -64),
+      bottom,
     ])
     self.strip = strip
+    stripBottom = bottom
+    stripTrailing = trailing
+    placeStrip(at: selected)
+  }
+
+  /// Between QuickLook's own buttons: Markup on the left, and Share on the right.
+  private func addMenu(to preview: QLPreviewController, selected: Int) {
+    let bar = ViewerMenuBar(isFooter: menu.isFooter) { [weak self, weak preview] entry in
+      guard let self, let preview, self.items.indices.contains(preview.currentPreviewItemIndex) else { return }
+      let index = preview.currentPreviewItemIndex
+      let item = self.items[index]
+      self.onMenuSelect(entry.id, index, item.isUnavailable ? "" : item.previewItemURL?.absoluteString ?? "")
+      if entry.closes { preview.presentingViewController?.dismiss(animated: true) }
+    }
+    bar.translatesAutoresizingMaskIntoConstraints = false
+    preview.view.addSubview(bar)
+    let safeArea = preview.view.safeAreaLayoutGuide
+    NSLayoutConstraint.activate([
+      bar.heightAnchor.constraint(equalToConstant: ViewerMenuBar.height),
+      bar.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: 6),
+    ])
+    menuCenter = bar.centerXAnchor.constraint(equalTo: preview.view.centerXAnchor)
+    menuTrailing = bar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -88)
+    menuBar = bar
+    showMenu(at: selected)
+  }
+
+  private func showMenu(at index: Int) {
+    guard items.indices.contains(index) else { return }
+    let isMedia = items[index].isMedia
+    menuBar?.show(menu.entries(isMedia: isMedia), maxButtons: isMedia ? 3 : 2)
+    // Documents also have a search button on the left.
+    (isMedia ? menuTrailing : menuCenter)?.isActive = false
+    (isMedia ? menuCenter : menuTrailing)?.isActive = true
+  }
+
+  private func followTaps(on preview: QLPreviewController) {
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
     tap.cancelsTouchesInView = false
     tap.delegate = self
     preview.view.addGestureRecognizer(tap)
     followBars(of: preview)
+  }
+
+  /// Above QuickLook's own buttons, and also above the progress bar of a video,
+  /// next to the button for its speed.
+  private func placeStrip(at index: Int) {
+    let isPlayable = items[index].isPlayable
+    stripBottom?.constant = isPlayable ? -124 : -64
+    stripTrailing?.constant = isPlayable ? -64 : -12
+    strip?.setGlass(!items[index].isMedia)
+    guard let strip, strip.window != nil else { return }
+    UIView.animate(withDuration: 0.25) { strip.superview?.layoutIfNeeded() }
   }
 
   @objc private func tapped() { lastTap = Date() }
@@ -184,16 +258,38 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   private func followBars(of preview: QLPreviewController) {
     var wasHidden: Bool?
     barTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self, weak preview] timer in
-      guard let strip = self?.strip, let preview else { return timer.invalidate() }
+      guard let self, let preview else { return timer.invalidate() }
+      self.strip?.isHidden = self.hasNoRoomForStrip(in: preview)
       guard let bars = Self.navigation(in: preview) else { return }
       let isHidden = bars.isNavigationBarHidden
+      self.matchBackground(of: preview, isBlack: isHidden)
       defer { wasHidden = isHidden }
-      guard let self, let wasHidden, wasHidden != isHidden else { return }
+      guard let wasHidden, wasHidden != isHidden else { return }
       // QuickLook also hides them by itself, when a photo opens.
       if isHidden, Date().timeIntervalSince(self.lastTap) > 1 { return }
-      strip.isUserInteractionEnabled = !isHidden
-      UIView.animate(withDuration: 0.2) { strip.alpha = isHidden ? 0 : 1 }
+      for bar in [self.strip, self.menuBar] as [UIView?] {
+        bar?.isUserInteractionEnabled = !isHidden
+        UIView.animate(withDuration: 0.2) { bar?.alpha = isHidden ? 0 : 1 }
+      }
     }
+  }
+
+  /// Without its bars, QuickLook shows photos and videos on black, also in
+  /// light mode. Light glass is grey there.
+  private func matchBackground(of preview: QLPreviewController, isBlack: Bool) {
+    let index = preview.currentPreviewItemIndex
+    let isMedia = items.indices.contains(index) && items[index].isMedia
+    let style: UIUserInterfaceStyle = isBlack && isMedia ? .dark : .unspecified
+    for bar in [strip, menuBar] as [UIView?] where bar?.overrideUserInterfaceStyle != style {
+      bar?.overrideUserInterfaceStyle = style
+    }
+  }
+
+  /// On a phone held sideways, it would cover the play button of a video.
+  private func hasNoRoomForStrip(in preview: QLPreviewController) -> Bool {
+    let index = preview.currentPreviewItemIndex
+    return preview.traitCollection.verticalSizeClass == .compact
+      && items.indices.contains(index) && items[index].isPlayable
   }
 
   private static func navigation(in controller: UIViewController) -> UINavigationController? {

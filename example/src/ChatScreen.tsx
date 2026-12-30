@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import QuickView, {
+  QuickViewCollage,
   QuickViewLink,
   QuickViewMenu,
   QuickViewPaste,
@@ -35,6 +36,7 @@ type Message = {
   time: string;
   text?: string;
   file?: { uri: string; name: string };
+  photos?: { uri: string }[];
   /** From 0 to 1, while sending. */
   uploaded?: number;
 };
@@ -45,6 +47,22 @@ const RECEIVED = [
     text: 'New cover, what do you think?',
   },
   { uri: `${SERVER}/report.pdf`, text: 'And the report for Monday' },
+];
+
+const PHOTO_MENU = [
+  { id: 'edit', title: 'Edit', icon: 'pencil' },
+  { id: 'update', title: 'Update', icon: 'arrow.triangle.2.circlepath' },
+  { id: 'delete', title: 'Delete', icon: 'trash', destructive: true },
+];
+
+const PHOTOS = [
+  { uri: `${PICTURES}/SB_Avatar.png` },
+  { uri: `${PICTURES}/quickview-card.webp` },
+  { uri: `${SERVER}/clip.mp4` },
+  ...[1016, 1018, 1020, 1024].map((id) => ({
+    uri: `https://picsum.photos/id/${id}/1200/900.jpg`,
+    thumbnail: `https://picsum.photos/id/${id}/400/400.jpg`,
+  })),
 ];
 
 const nameOf = (uri: string) =>
@@ -94,6 +112,13 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         });
       }
     };
+    add({
+      mine: false,
+      sender: 'Asha',
+      text: 'Photos from the weekend',
+      photos: PHOTOS,
+    });
+    add({ mine: true, sender: 'You', photos: PHOTOS.slice(3, 5) });
     receive().catch((error) => active && setResult(describeError(error)));
     return () => {
       active = false;
@@ -215,6 +240,19 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
                 onPress={(rect) => openFile(message, rect)}
               />
             )}
+            {message.photos && (
+              <QuickViewCollage
+                files={message.photos}
+                menuItems={PHOTO_MENU}
+                onMenuItemPress={(id, _, index) =>
+                  setResult({ ok: true, text: `${id}: photo ${index + 1}` })
+                }
+                style={styles.collage}
+                spacing={message.mine ? 6 : undefined}
+                tileStyle={message.mine && styles.framed}
+                onError={(error) => setResult(describeError(error))}
+              />
+            )}
             <QuickViewLink text={message.text} style={styles.link} />
             {message.text && (
               <Text style={[styles.text, { color: theme.ink }]}>
@@ -295,6 +333,8 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   link: { width: 240 },
+  collage: { width: 240 },
+  framed: { borderRadius: 14, borderWidth: 2, borderColor: '#1565D8' },
   time: { marginTop: 4, marginHorizontal: 4, fontSize: 12 },
   composer: {
     paddingTop: 10,

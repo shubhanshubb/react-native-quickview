@@ -10,10 +10,19 @@ export type MenuItem = {
   /** Passed to onMenuItemPress. */
   id: string;
   title: string;
-  /** The name of an SF Symbol, such as 'trash'. Shown on iOS only. */
+  /**
+   * The name of an SF Symbol, such as 'trash'. On Android it is only used in
+   * the footer of the viewer, where the common ones have an icon and the others
+   * show their title.
+   */
   icon?: string;
   /** Shown in red, for something like Delete. */
   destructive?: boolean;
+  /**
+   * In the viewer: closes it first, for something that opens a screen of your
+   * app, such as Comment.
+   */
+  closesViewer?: boolean;
 };
 
 export type MenuFile = {

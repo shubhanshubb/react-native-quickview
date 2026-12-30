@@ -9,8 +9,44 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.PopupMenu
 import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.ReadableMap
+import java.io.File
 
-class FileMenuEntry(val id: String, val title: String, val isDestructive: Boolean, val group: Int)
+class FileMenuEntry(
+  val id: String, val title: String, val isDestructive: Boolean, val group: Int,
+  /** In the viewer: closes it first. */
+  val closes: Boolean = false,
+  /** The name of an SF Symbol. */
+  val icon: String = ""
+) {
+  /** Null if there is none for it. */
+  val drawable: Int? get() = when (icon.removeSuffix(".fill")) {
+    "square.and.arrow.up" -> R.drawable.quickview_ic_share
+    "square.and.arrow.down" -> R.drawable.quickview_ic_save
+    "doc.on.doc" -> R.drawable.quickview_ic_copy
+    "pencil", "square.and.pencil" -> R.drawable.quickview_ic_edit
+    "trash" -> R.drawable.quickview_ic_delete
+    "text.bubble", "bubble.left", "bubble.right", "message" -> R.drawable.quickview_ic_comment
+    "heart" -> R.drawable.quickview_ic_heart
+    "star" -> R.drawable.quickview_ic_star
+    "info.circle" -> R.drawable.quickview_ic_info
+    else -> null
+  }
+}
+
+/** The options of an open file. ViewerMenu from viewerMenu.ts. */
+class ViewerMenu(menu: ReadableMap) {
+  val isFooter = menu.getBoolean("footer")
+  /** For photos and videos. */
+  private val media = FileMenu.entries(menu.getArray("media"))
+  private val other = FileMenu.entries(menu.getArray("other"))
+  val isEmpty = media.isEmpty() && other.isEmpty()
+
+  fun entries(file: File?): List<FileMenuEntry> {
+    val type = file?.let(LocalFiles::mimeType).orEmpty()
+    return if (type.startsWith("image/") || type.startsWith("video/")) media else other
+  }
+}
 
 /** The system's own menu, next to the file, which is lifted up meanwhile. */
 object FileMenu {
@@ -19,7 +55,9 @@ object FileMenu {
       val entry = value.getMap(it)!!
       FileMenuEntry(
         entry.getString("id").orEmpty(), entry.getString("title").orEmpty(),
-        entry.getBoolean("destructive"), entry.getInt("group")
+        entry.getBoolean("destructive"), entry.getInt("group"),
+        closes = entry.hasKey("closes") && entry.getBoolean("closes"),
+        icon = entry.getString("icon").orEmpty()
       )
     }
 

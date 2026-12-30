@@ -62,6 +62,10 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl previewWithUri:options.uri()
                   title:options.title()
              sourceRect:rectFrom(options.sourceRect())
+             viewerMenu:(NSDictionary *)options.viewerMenu()
+           onMenuSelect:^(NSString *item, NSInteger current, NSString *uri) {
+                  [weakSelf emitOnViewerMenuSelect:@{@"id" : identifier, @"index" : @(current), @"item" : item, @"uri" : uri}];
+                }
                 onClose:^{
                   [weakSelf emitOnClose:@{@"id" : identifier}];
                 }
@@ -74,6 +78,7 @@ static CGRect rectFrom(id<NSObject> value)
               index:(double)index
          sourceRect:(NSDictionary *)sourceRect
          thumbnails:(BOOL)thumbnails
+         viewerMenu:(NSDictionary *)viewerMenu
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject
 {
@@ -83,6 +88,10 @@ static CGRect rectFrom(id<NSObject> value)
       index:(NSInteger)index
       sourceRect:rectFrom(sourceRect)
       thumbnails:thumbnails
+      viewerMenu:viewerMenu
+      onMenuSelect:^(NSString *item, NSInteger current, NSString *uri) {
+        [weakSelf emitOnViewerMenuSelect:@{@"id" : identifier, @"index" : @(current), @"item" : item, @"uri" : uri}];
+      }
       onIndexChange:^(NSInteger current) {
         [weakSelf emitOnIndexChange:@{@"id" : identifier, @"index" : @(current)}];
       }

@@ -13,6 +13,8 @@ Then run `pod install` or `npx react-native spm update`, and rebuild the app.
 ### New components
 
 - **`QuickViewGrid`**: a native grid, mosaic or list of files, with filters, tile shapes, month labels, pinch to zoom and a scroll bar that can be dragged
+- **`QuickViewCollage`**: a few photos and videos in one box, with "+3" for the rest. A tap opens the gallery there
+- **Your own options in the viewer**: `menuItems`, in a menu or as buttons in the footer
 - **`QuickViewMenu`**: the system's own menu on a long press or a tap, with your own options
 - **`QuickViewLink`**: finds the link in a message and shows a preview of the page
 - **`QuickViewPaste`**: people can paste photos and files into your text box
@@ -31,6 +33,7 @@ Then run `pod install` or `npx react-native spm update`, and rebuild the app.
 - Damaged files show a message instead of crashing the app
 - Android: a basic view for Word documents
 - An icon for every file type
+- `getThumbnail()` and `QuickViewThumbnail` also make an image for the URL of a video, without downloading all of it
 
 ### Good to know
 

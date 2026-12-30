@@ -16,10 +16,13 @@ import android.text.TextUtils
 import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -36,6 +39,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import com.facebook.react.bridge.ReadableMap
 import com.quickview.ExternalApps
+import com.quickview.FileMenu
+import com.quickview.FileMenuEntry
 import com.quickview.FileTypes
 import com.quickview.LocalFiles
 import com.quickview.PasswordPrompt
@@ -168,6 +173,7 @@ class QuickviewActivity : AppCompatActivity() {
   }
 
   private val item get() = session.items[pager.index]
+  private val hasFooter get() = session.menu.isFooter && !session.menu.isEmpty
 
   private fun kindOf(file: File?) = file?.let { FileTypes.viewerFor(it.extension, Build.VERSION.SDK_INT) }
 
@@ -294,12 +300,100 @@ class QuickviewActivity : AppCompatActivity() {
           pickDestination.launch(file.name)
         }
       }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
-      addView(button(R.drawable.quickview_ic_share, R.string.quickview_share) {
-        orToast { ExternalApps.share(this@QuickviewActivity, file) }
-      })
+      if (!hasFooter) {
+        addView(button(R.drawable.quickview_ic_share, R.string.quickview_share) {
+          orToast { ExternalApps.share(this@QuickviewActivity, file) }
+        })
+      }
+      addMenu(file)
     }
     frame.card.addView(topBar, 1, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
   }
+
+  private fun LinearLayout.addMenu(file: File) {
+    val entries = session.menu.entries(file)
+    if (session.menu.isFooter || entries.isEmpty()) return
+    lateinit var more: ImageButton
+    more = button(R.drawable.quickview_ic_more, R.string.quickview_more) {
+      FileMenu.show(this@QuickviewActivity, more, entries, lifts = false) { id ->
+        select(entries.first { it.id == id })
+      }
+    }
+    addView(more.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8) })
+  }
+
+  private fun select(entry: FileMenuEntry) {
+    session.onMenuSelect(pager.index, entry.id, item.file)
+    if (entry.closes) frame.close()
+  }
+
+  /** Share, the options in one group, and Delete, which nobody should hit by accident. */
+  private fun createFooter(): View? {
+    if (!hasFooter) return null
+    val file = item.file
+    // The options of the app come first.
+    val entries = session.menu.entries(file).sortedByDescending { it.group }
+    val separate = entries.takeIf { it.size > 1 }?.lastOrNull { it.isDestructive }
+    val group = LinearLayout(this).apply { background = round(palette.ink, 26) }
+    for (entry in entries) if (entry !== separate) group.addView(option(entry))
+    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    if (file != null) {
+      row.addView(button(R.drawable.quickview_ic_share, R.string.quickview_share) {
+        orToast { ExternalApps.share(this@QuickviewActivity, file) }
+      })
+    }
+    val middle = HorizontalScrollView(this).apply {
+      isHorizontalScrollBarEnabled = false
+      isFillViewport = true
+      addView(LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        if (group.childCount > 0) addView(group)
+      })
+    }
+    row.addView(middle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+      marginStart = dp(10)
+      marginEnd = dp(10)
+    })
+    separate?.let { row.addView(option(it).apply { background = pressable(round(palette.ink, 26)) }) }
+    return row
+  }
+
+  /** Shows its icon, or its title if there is none for it. */
+  private fun option(entry: FileMenuEntry): View {
+    val color = if (entry.isDestructive) DESTRUCTIVE else palette.ink
+    val icon = entry.drawable
+    val view = if (icon != null) {
+      ImageButton(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(color)
+        contentDescription = entry.title
+        layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+      }
+    } else {
+      Button(this, null, 0).apply {
+        text = entry.title
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        setTextColor(color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setPadding(dp(18), 0, dp(18), 0)
+        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, dp(48))
+      }
+    }
+    view.background = pressable(null)
+    view.setOnClickListener { select(entry) }
+    return view
+  }
+
+  private fun round(color: Int, alpha: Int) = GradientDrawable().apply {
+    cornerRadius = dp(24).toFloat()
+    setColor(ColorUtils.setAlphaComponent(color, alpha))
+  }
+
+  private fun pressable(content: GradientDrawable?) = RippleDrawable(
+    ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.ink, 50)), content, round(palette.ink, 255)
+  )
 
   private fun orToast(work: () -> Unit) = try {
     work()
@@ -333,15 +427,21 @@ class QuickviewActivity : AppCompatActivity() {
       maxLines = 5
       gravity = Gravity.CENTER
     }
+    val footer = createFooter()
     bottomBar = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER_HORIZONTAL
       clipToPadding = false
-      if (strip != null || caption.isVisible || kindOf(item.file) == ViewerKind.MEDIA) {
+      if (strip != null || footer != null || caption.isVisible || kindOf(item.file) == ViewerKind.MEDIA) {
         setBackground(fade(GradientDrawable.Orientation.BOTTOM_TOP))
       }
       addView(pageLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
       addView(caption, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+      // The row of small images is above the buttons, but not a part of this bar.
+      footer?.let {
+        val above = if (strip != null) dp(ThumbnailStrip.HEIGHT + 12) else 0
+        addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) + above })
+      }
     }
     frame.card.addView(bottomBar, 1, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
   }
@@ -414,7 +514,8 @@ class QuickviewActivity : AppCompatActivity() {
         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
       )
       padBars()
-      pager.setInsets(safeArea.top + dp(76), safeArea.bottom + if (strip != null) dp(ThumbnailStrip.HEIGHT + 28) else 0)
+      pager.setInsets(safeArea.top + dp(76), safeArea.bottom + (if (strip != null) dp(ThumbnailStrip.HEIGHT + 28) else 0) +
+        (if (hasFooter) dp(FOOTER_HEIGHT + if (strip != null) 0 else 16) else 0))
       insets
     }
   }
@@ -422,12 +523,13 @@ class QuickviewActivity : AppCompatActivity() {
   private fun padBars() {
     val safe = safeArea
     topBar.setPadding(dp(16) + safe.left, safe.top + dp(8), dp(16) + safe.right, dp(20))
-    val stripHeight = if (strip != null) dp(ThumbnailStrip.HEIGHT + 12) else 0
+    val stripHeight = if (strip != null && !hasFooter) dp(ThumbnailStrip.HEIGHT + 12) else 0
+    val stripMargin = safe.bottom + dp(16) + if (hasFooter) dp(FOOTER_HEIGHT) else 0
     bottomBar.setPadding(dp(20) + safe.left, dp(28), dp(20) + safe.right, safe.bottom + dp(16) + stripHeight)
     strip?.let {
       val params = it.layoutParams as FrameLayout.LayoutParams
-      if (params.bottomMargin != safe.bottom + dp(16)) {
-        params.bottomMargin = safe.bottom + dp(16)
+      if (params.bottomMargin != stripMargin) {
+        params.bottomMargin = stripMargin
         it.layoutParams = params
       }
     }
@@ -449,6 +551,9 @@ class QuickviewActivity : AppCompatActivity() {
 
   companion object {
     private const val SOURCE = "source"
+    /** With the space above it. */
+    private const val FOOTER_HEIGHT = 60
+    private const val DESTRUCTIVE = 0xFFD93A32.toInt()
 
     /** Shows PreviewSession.current. */
     fun intent(context: Context, sourceRect: ReadableMap?): Intent {

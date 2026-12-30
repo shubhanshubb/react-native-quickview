@@ -62,7 +62,9 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
       val session = PreviewSession(
         id, listOf(previewItem(options, file)), index = 0,
         onShown = { promise.resolve(null) },
-        onClosed = { emitClose(id) }
+        onClosed = { emitClose(id) },
+        menu = ViewerMenu(options.getMap("viewerMenu")!!),
+        onMenuSelect = { index, item, file -> emitMenuSelect(id, index, item, file) }
       )
       start(session, activity, options.optionalMap("sourceRect"))
       return
@@ -87,7 +89,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
 
   override fun openGallery(
     id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, thumbnails: Boolean,
-    promise: Promise
+    viewerMenu: ReadableMap, promise: Promise
   ) {
     val first = index.toInt()
     val options = List(files.size()) { files.getMap(it)!! }
@@ -100,6 +102,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         id, options.mapIndexed { position, item -> previewItem(item, file.takeIf { position == first }) }, first,
         onShown = { promise.resolve(null) },
         onClosed = { emitClose(id) },
+        menu = ViewerMenu(viewerMenu),
+        onMenuSelect = { position, item, chosen -> emitMenuSelect(id, position, item, chosen) },
         showThumbnails = thumbnails,
         onIndexChange = {
           if (!invalidated) {
@@ -169,6 +173,16 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
       PreviewSession.current = null
       throw error
     }
+  }
+
+  private fun emitMenuSelect(id: String, index: Int, item: String, file: File?) {
+    if (invalidated) return
+    emitOnViewerMenuSelect(Arguments.createMap().apply {
+      putString("id", id)
+      putInt("index", index)
+      putString("item", item)
+      putString("uri", file?.let { Uri.fromFile(it).toString() }.orEmpty())
+    })
   }
 
   private fun emitClose(id: String) {
@@ -375,12 +389,13 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   override fun getThumbnail(uri: String, width: Double, height: Double, promise: Promise) =
     inBackground(promise) {
       val density = context.resources.displayMetrics.density
-      val thumbnail: File = Thumbnails.create(
-        localFile(uri),
-        LocalFiles.cacheRoot(context),
-        (width * density).roundToInt().coerceIn(1, 2048),
-        (height * density).roundToInt().coerceIn(1, 2048)
-      )
+      val cache = LocalFiles.cacheRoot(context)
+      val maxWidth = (width * density).roundToInt().coerceIn(1, 2048)
+      val maxHeight = (height * density).roundToInt().coerceIn(1, 2048)
+      val isRemote = Uri.parse(uri).scheme?.lowercase() in setOf("http", "https")
+      val thumbnail: File =
+        if (isRemote) Thumbnails.createForRemoteVideo(uri, cache, maxWidth, maxHeight)
+        else Thumbnails.create(localFile(uri), cache, maxWidth, maxHeight)
       promise.resolve(Uri.fromFile(thumbnail).toString())
     }
 

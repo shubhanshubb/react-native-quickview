@@ -1,3 +1,5 @@
+import type { MenuAction } from './menu';
+import type { ViewerMenuOptions } from './viewerMenu';
 import type { QuickViewError } from './errors';
 
 export type DownloadProgress = {
@@ -34,7 +36,11 @@ export type SourceRect = {
   borderRadius?: number;
 };
 
-export type OpenOptions = {
+export type OpenOptions = ViewerMenuOptions & {
+  /** One of `menuItems` was chosen while the file was open. */
+  onMenuItemPress?: (id: string) => void;
+  /** Share, Save or Copy has finished, and the user didn't cancel it. */
+  onMenuActionComplete?: (action: MenuAction) => void;
   /**
    * Shows a short message if it can't be opened, such as for a damaged file.
    * The error is thrown either way. Default: true.
@@ -87,34 +93,43 @@ export type GalleryFile = Pick<
 export type OpenGalleryOptions = Pick<
   OpenOptions,
   'sourceRect' | 'onClose' | 'onDownloadProgress'
-> & {
-  /**
-   * Shows a short message if it can't be opened, such as for a damaged file.
-   * The error is thrown either way. Default: true.
-   */
-  showErrors?: boolean;
-  files: GalleryFile[];
-  /** The file to open first. Default: 0. */
-  index?: number;
-  /** A row of small images to jump to any file. Default: true. */
-  showThumbnails?: boolean;
-  onIndexChange?: (index: number) => void;
-  /**
-   * Called a few files before the end. Return the next files, for example from
-   * your API, and they are added. Return an empty array if there are no more.
-   */
-  onEndReached?: () => Promise<GalleryFile[]>;
-  /**
-   * Called when a remote file can't be downloaded while the gallery is open.
-   * It is tried again when the user swipes back to it.
-   */
-  onError?: (error: QuickViewError, index: number) => void;
-  /** Used for every remote file, so headers go to all of their servers. */
-  downloadOptions?: Pick<
-    DownloadOptions,
-    'headers' | 'timeout' | 'maxSize' | 'cacheFile'
-  >;
-};
+> &
+  ViewerMenuOptions & {
+    /** One of `menuItems` was chosen while this file was open. */
+    onMenuItemPress?: (id: string, file: GalleryFile, index: number) => void;
+    /** Share, Save or Copy has finished, and the user didn't cancel it. */
+    onMenuActionComplete?: (
+      action: MenuAction,
+      file: GalleryFile,
+      index: number
+    ) => void;
+    /**
+     * Shows a short message if it can't be opened, such as for a damaged file.
+     * The error is thrown either way. Default: true.
+     */
+    showErrors?: boolean;
+    files: GalleryFile[];
+    /** The file to open first. Default: 0. */
+    index?: number;
+    /** A row of small images to jump to any file. Default: true. */
+    showThumbnails?: boolean;
+    onIndexChange?: (index: number) => void;
+    /**
+     * Called a few files before the end. Return the next files, for example from
+     * your API, and they are added. Return an empty array if there are no more.
+     */
+    onEndReached?: () => Promise<GalleryFile[]>;
+    /**
+     * Called when a remote file can't be downloaded while the gallery is open.
+     * It is tried again when the user swipes back to it.
+     */
+    onError?: (error: QuickViewError, index: number) => void;
+    /** Used for every remote file, so headers go to all of their servers. */
+    downloadOptions?: Pick<
+      DownloadOptions,
+      'headers' | 'timeout' | 'maxSize' | 'cacheFile'
+    >;
+  };
 
 export type OpenClipboardOptions = Omit<OpenOptions, 'uri' | 'fileName'>;
 
@@ -151,7 +166,7 @@ export type PickedFile = {
 };
 
 export type ThumbnailOptions = {
-  /** A local file. Download remote files first. */
+  /** A local file, or the URL of a video. Download other files first. */
   uri: string;
   /** Size to fit inside, in dp/points. */
   width: number;

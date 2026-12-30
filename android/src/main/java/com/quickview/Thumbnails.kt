@@ -17,15 +17,25 @@ object Thumbnails {
   fun create(file: File, cacheRoot: File, width: Int, height: Int): File {
     // The date and size make an edited file get a new thumbnail.
     val key = Downloader.sha256("${file.path}|${file.lastModified()}|${file.length()}|$width|$height")
+    return cached(key, cacheRoot, file.name) { render(file, width, height) }
+  }
+
+  /** Reads only the parts of the video that it needs, if the server allows it. */
+  fun createForRemoteVideo(url: String, cacheRoot: File, width: Int, height: Int): File =
+    cached(Downloader.sha256("$url|$width|$height"), cacheRoot, url) {
+      fit(videoFrame(url) { setDataSource(url, emptyMap()) }, width, height)
+    }
+
+  private fun cached(key: String, cacheRoot: File, name: String, render: () -> Bitmap): File {
     val output = File(File(cacheRoot, "thumbnails"), "$key.png")
     if (output.isFile) return output
 
     val bitmap = try {
-      render(file, width, height)
+      render()
     } catch (error: QuickviewException) {
       throw error
     } catch (error: Exception) {
-      throw QuickviewException(QuickviewException.IO, "Can't read ${file.name}: ${error.message}")
+      throw QuickviewException(QuickviewException.IO, "Can't read $name: ${error.message}")
     }
     output.parentFile?.mkdirs()
     // Written under another name first, so a half-written file is never used.
@@ -48,7 +58,7 @@ object Thumbnails {
         // Decode a little larger, then scale down smoothly.
         fit(Images.bitmap(file, maxOf(width, height) * 2), width, height)
       file.extension.equals("pdf", ignoreCase = true) -> pdf(file, width, height)
-      mimeType.startsWith("video/") -> fit(videoFrame(file), width, height)
+      mimeType.startsWith("video/") -> fit(videoFrame(file.name) { setDataSource(file.path) }, width, height)
       else -> throw QuickviewException(
         QuickviewException.UNSUPPORTED, "No thumbnail for ${file.name}"
       )
@@ -71,12 +81,12 @@ object Thumbnails {
       }
     }
 
-  private fun videoFrame(file: File): Bitmap {
+  private fun videoFrame(name: String, setSource: MediaMetadataRetriever.() -> Unit): Bitmap {
     val retriever = MediaMetadataRetriever()
     try {
-      retriever.setDataSource(file.path)
+      retriever.setSource()
       return retriever.getFrameAtTime(-1)
-        ?: throw QuickviewException(QuickviewException.UNSUPPORTED, "No thumbnail for ${file.name}")
+        ?: throw QuickviewException(QuickviewException.UNSUPPORTED, "No thumbnail for $name")
     } finally {
       retriever.release()
     }

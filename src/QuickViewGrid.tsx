@@ -58,6 +58,7 @@ export type QuickViewGridProps = Pick<
   OpenGalleryOptions,
   | 'downloadOptions'
   | 'showThumbnails'
+  | 'menuPlacement'
   | 'onIndexChange'
   | 'onClose'
   | 'onDownloadProgress'
@@ -210,6 +211,7 @@ export function QuickViewGrid(props: QuickViewGridProps) {
     style,
     downloadOptions,
     showThumbnails,
+    menuPlacement,
     onIndexChange,
     onClose,
     onDownloadProgress,
@@ -438,6 +440,18 @@ export function QuickViewGrid(props: QuickViewGridProps) {
           files: swipeable.map((item) => item.file),
           index: swipeable.indexOf(pressed),
           showThumbnails,
+          menuPlacement,
+          menuActions,
+          menuItems,
+          menuLabels,
+          onMenuItemPress: (id, _, index) =>
+            onMenuItemPress?.(id, swipeable[index]!.file, original(index)),
+          onMenuActionComplete: (action, _, index) =>
+            onMenuActionComplete?.(
+              action,
+              swipeable[index]!.file,
+              original(index)
+            ),
           sourceRect,
           downloadOptions,
           onDownloadProgress,

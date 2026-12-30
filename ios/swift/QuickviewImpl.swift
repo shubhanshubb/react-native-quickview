@@ -18,6 +18,8 @@ import QuickviewInterface
     uri: String,
     title: String?,
     sourceRect: CGRect,
+    viewerMenu: [String: Any],
+    onMenuSelect: @escaping (String, Int, String) -> Void,
     onClose: @escaping () -> Void,
     resolve: @escaping QuickviewResolve,
     reject: @escaping QuickviewReject
@@ -33,7 +35,9 @@ import QuickviewInterface
       PreviewPresenter.present(
         [PreviewItem(url: file, title: title)],
         sourceRect: sourceRect,
+        menu: ViewerMenu(viewerMenu),
         from: try Self.topViewController(),
+        onMenuSelect: onMenuSelect,
         onPresented: { resolve(nil) },
         onClose: onClose)
     }
@@ -45,6 +49,8 @@ import QuickviewInterface
     index: Int,
     sourceRect: CGRect,
     thumbnails: Bool,
+    viewerMenu: [String: Any],
+    onMenuSelect: @escaping (String, Int, String) -> Void,
     onIndexChange: @escaping (Int) -> Void,
     onClose: @escaping () -> Void,
     resolve: @escaping QuickviewResolve,
@@ -64,7 +70,9 @@ import QuickviewInterface
         index: index,
         sourceRect: sourceRect,
         thumbnails: thumbnails,
+        menu: ViewerMenu(viewerMenu),
         from: try Self.topViewController(),
+        onMenuSelect: onMenuSelect,
         onIndexChange: onIndexChange,
         onPresented: { resolve(nil) },
         onClose: onClose)
@@ -273,8 +281,13 @@ import QuickviewInterface
     reject: @escaping QuickviewReject
   ) {
     onMain(reject) {
-      Thumbnails.create(for: try LocalFile.existing(uri), size: size) { result in
+      let completion = { (result: Result<URL, QuickviewError>) -> Void in
         Self.settle(result.map(\.absoluteString), resolve, reject)
+      }
+      if let url = URL(string: uri), ["http", "https"].contains(url.scheme?.lowercased()) {
+        Thumbnails.create(forRemoteVideo: url, size: size, completion: completion)
+      } else {
+        Thumbnails.create(for: try LocalFile.existing(uri), size: size, completion: completion)
       }
     }
   }

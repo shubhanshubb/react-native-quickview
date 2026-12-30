@@ -46,6 +46,10 @@ export {
   type GridFilter,
   type QuickViewGridProps,
 } from './QuickViewGrid';
+export {
+  QuickViewCollage,
+  type QuickViewCollageProps,
+} from './QuickViewCollage';
 export { QuickViewMenu, type QuickViewMenuProps } from './QuickViewMenu';
 export { QuickViewPaste, type QuickViewPasteProps } from './QuickViewPaste';
 export { QuickViewLink, type QuickViewLinkProps } from './QuickViewLink';

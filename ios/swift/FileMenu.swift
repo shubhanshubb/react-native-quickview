@@ -10,6 +10,8 @@ struct FileMenuEntry: Equatable {
   let icon: String
   let isDestructive: Bool
   let group: Int
+  /// In the viewer: closes it first.
+  let closes: Bool
 
   init(_ entry: [String: Any]) {
     id = entry["id"] as? String ?? ""
@@ -17,6 +19,7 @@ struct FileMenuEntry: Equatable {
     icon = entry["icon"] as? String ?? ""
     isDestructive = entry["destructive"] as? Bool ?? false
     group = entry["group"] as? Int ?? 0
+    closes = entry["closes"] as? Bool ?? false
   }
 }
 

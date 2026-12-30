@@ -19,10 +19,10 @@ await QuickView.open({ uri: 'https://example.com/report.pdf' });
 ## Highlights
 
 - **PDF, photos, video, audio, text and Word**, with one call
-- **Gallery, grid, mosaic and list**, with filters and pagination
+- **Gallery, grid, mosaic, list and collage**, with filters and pagination
 - **Damaged files show an error, not a crash**
 - **Locked PDFs and ZIPs** ask for the password
-- **Long-press menus** with your own options
+- **Your own options**, such as Comment or Delete, in the viewer and on a long press
 - **Link previews**, found in your messages by themselves
 - **Pick, paste, share, save and copy** without extra libraries
 - **Swift and Kotlin.** No JavaScript renderers
@@ -72,9 +72,14 @@ Docs: https://github.com/shubhanshubb/react-native-quickview#readme
    chooses. Keep it if it is already there.
 5. Android needs no manifest or Gradle changes. Don't add permissions.
 6. Find where the app opens or shows files, and show me where you would use:
-   - QuickView.open({ uri, onClose }) to preview a file or link
+   - QuickView.open({ uri, onClose }) for one file or link
+   - QuickView.openGallery({ files, index }) to swipe through several files
    - <QuickViewThumbnail uri thumbnail onClose onError /> for videos
+   - <QuickViewCollage files /> for a few photos and videos in one message
    - <QuickViewGrid files style={{ flex: 1 }} /> for a screen full of files
+   - <QuickViewPaste>, around a chat's text box, for pasted photos and files
+   Options such as Comment or Delete go in menuItems and onMenuItemPress. Read
+   the props in docs/guide.md of the repository, don't guess them.
    Wait for my approval before changing existing screens. Catch errors:
    open() rejects with a QuickViewError that has a `code`.
 7. Run the type check, then rebuild the app for iOS and Android. Reloading
@@ -102,6 +107,14 @@ await QuickView.openGallery({ files: [{ uri: photo }, { uri: video }] });
 ```
 
 ![The grid on iOS, and the mosaic and list on Android](https://raw.githubusercontent.com/shubhanshubb/react-native-quickview/main/docs/screenshots/grid.png)
+
+**A few photos and videos in one box**
+
+```jsx
+<QuickViewCollage files={files} />
+```
+
+Two sit side by side, and more than four show "+3". A tap opens the gallery.
 
 **A link in a chat message**
 
