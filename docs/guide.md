@@ -205,6 +205,12 @@ Shows up to four photos and videos in one box, and "+3" on the last one if there
 />
 ```
 
+To show what the user picks:
+
+```jsx
+const files = await QuickView.pick({ type: 'media', multiple: true });
+```
+
 ### All props of QuickViewCollage
 
 - `files`: the same as in the [gallery](#gallery). A video without a `thumbnail` gets one, also from a URL.

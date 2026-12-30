@@ -25,9 +25,11 @@ import { Button, ResultText, type Result } from './ui';
 
 const ADD_MENU = [
   { id: 'paste', title: 'Paste', icon: 'doc.on.clipboard' },
-  { id: 'file', title: 'File', icon: 'folder' },
-  { id: 'media', title: 'Photo or video', icon: 'photo.on.rectangle' },
+  { id: 'file', title: 'Files', icon: 'folder' },
+  { id: 'media', title: 'Photos and videos', icon: 'photo.on.rectangle' },
 ];
+
+type Attached = { uri: string; name: string };
 
 type Message = {
   id: number;
@@ -35,7 +37,7 @@ type Message = {
   sender: string;
   time: string;
   text?: string;
-  file?: { uri: string; name: string };
+  file?: Attached;
   photos?: { uri: string }[];
   /** From 0 to 1, while sending. */
   uploaded?: number;
@@ -77,7 +79,9 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   const [draft, setDraft] = useState('');
   const [result, setResult] = useState<Result>();
   /** Picked or pasted, but not sent yet. */
-  const [attached, setAttached] = useState<Message['file']>();
+  const [attached, setAttached] = useState<Attached[]>([]);
+  const attachAll = (files: Attached[]) =>
+    setAttached((current) => [...current, ...files]);
   const nextId = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -153,20 +157,21 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
   }, [uploading]);
 
   const send = () => {
-    const file = attached;
     const text = draft.trim() || undefined;
-    if (!text && !file) {
+    if (!text && attached.length === 0) {
       return;
     }
     add({
       mine: true,
       sender: 'You',
       text,
-      file,
-      uploaded: file ? 0 : undefined,
+      // Several go in one collage.
+      file: attached.length === 1 ? attached[0] : undefined,
+      photos: attached.length > 1 ? attached : undefined,
+      uploaded: attached.length > 0 ? 0 : undefined,
     });
     setDraft('');
-    setAttached(undefined);
+    setAttached([]);
   };
 
   const paste = () =>
@@ -182,16 +187,11 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         add({ mine: true, sender: 'You', text: copied });
         return;
       }
-      setAttached({ uri, name: nameOf(uri) });
+      attachAll([{ uri, name: nameOf(uri) }]);
     });
 
   const attach = (type: 'file' | 'media') =>
-    run(async () => {
-      const [file] = await QuickView.pick({ type });
-      if (file) {
-        setAttached(file);
-      }
-    });
+    run(async () => attachAll(await QuickView.pick({ type, multiple: true })));
 
   const addFrom = (source: string) =>
     source === 'paste'
@@ -248,10 +248,13 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
                   setResult({ ok: true, text: `${id}: photo ${index + 1}` })
                 }
                 style={styles.collage}
-                spacing={message.mine ? 6 : undefined}
-                tileStyle={message.mine && styles.framed}
                 onError={(error) => setResult(describeError(error))}
               />
+            )}
+            {message.photos && (message.uploaded ?? 1) < 1 && (
+              <Text style={[styles.time, { color: theme.muted }]}>
+                Sending {Math.round(message.uploaded! * 100)}%
+              </Text>
             )}
             <QuickViewLink text={message.text} style={styles.link} />
             {message.text && (
@@ -267,21 +270,33 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         <ResultText result={result} />
       </ScrollView>
 
-      {attached && (
+      {attached.length > 0 && (
         <View style={[styles.attached, { backgroundColor: theme.card }]}>
-          <Attachment
-            uri={attached.uri}
-            name={attached.name}
-            onPress={(sourceRect) =>
-              run(() => QuickView.open({ uri: attached.uri, sourceRect }))
-            }
-          />
+          {attached.length > 1 ? (
+            <QuickViewCollage
+              files={attached}
+              style={styles.preview}
+              onError={(error) => setResult(describeError(error))}
+            />
+          ) : (
+            <Attachment
+              uri={attached[0]!.uri}
+              name={attached[0]!.name}
+              onPress={(sourceRect) =>
+                run(() => QuickView.open({ uri: attached[0]!.uri, sourceRect }))
+              }
+            />
+          )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Remove ${attached.name}`}
+            accessibilityLabel={
+              attached.length > 1
+                ? `Remove ${attached.length} files`
+                : `Remove ${attached[0]!.name}`
+            }
             hitSlop={8}
-            onPress={() => setAttached(undefined)}
-            style={styles.remove}
+            onPress={() => setAttached([])}
+            style={[styles.remove, attached.length > 1 && styles.beside]}
           >
             <Text style={styles.removeText}>✕</Text>
           </Pressable>
@@ -297,7 +312,10 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         >
           <Text style={[styles.addText, { color: theme.accent }]}>Add</Text>
         </QuickViewMenu>
-        <QuickViewPaste onPaste={setAttached} style={styles.inputBox}>
+        <QuickViewPaste
+          onPaste={(file) => attachAll([file])}
+          style={styles.inputBox}
+        >
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -334,7 +352,7 @@ const styles = StyleSheet.create({
   },
   link: { width: 240 },
   collage: { width: 240 },
-  framed: { borderRadius: 14, borderWidth: 2, borderColor: '#1565D8' },
+  preview: { width: 160 },
   time: { marginTop: 4, marginHorizontal: 4, fontSize: 12 },
   composer: {
     paddingTop: 10,
@@ -356,6 +374,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
+  beside: { marginLeft: 8, marginTop: 0 },
   removeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   add: { minHeight: 44, paddingLeft: 16, justifyContent: 'center' },
   addText: { fontSize: 15, fontWeight: '600' },
