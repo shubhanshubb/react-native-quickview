@@ -450,4 +450,5 @@ In the grid, `zip` opens as a folder on both.
 - Remote files are downloaded completely before they open. Video streaming is planned.
 - **Android:** PDFs have no text selection or search.
 - **iOS:** QuickLook's own buttons, including Share, can't be hidden or restyled.
+- **iOS:** A preview closes with its close button. Pulling a photo down only makes it bounce, because QuickLook doesn't pass that gesture on (seen on iOS 27.3).
 - **React Native 0.79 and older** doesn't work.
