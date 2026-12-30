@@ -38,7 +38,7 @@ final class ZipCryptoCipher: ZipCipher {
 
   func decrypt(_ data: Data) -> Data {
     var result = Data(count: data.count)
-    result.withUnsafeMutableBytes { output in
+    result.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) -> Void in
       for (index, byte) in data.enumerated() {
         let mask = UInt16(truncatingIfNeeded: key2) | 2
         let plain = byte ^ UInt8(truncatingIfNeeded: (mask &* (mask ^ 1)) >> 8)
@@ -78,8 +78,8 @@ final class ZipAesCipher: ZipCipher {
 
     var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
     let macKey = Array(keys[keySize..<keySize * 2])
-    body.withUnsafeBytes {
-      CCHmac(CCHmacAlgorithm(kCCHmacAlgSHA1), macKey, macKey.count, $0.baseAddress, $0.count, &digest)
+    body.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Void in
+      CCHmac(CCHmacAlgorithm(kCCHmacAlgSHA1), macKey, macKey.count, bytes.baseAddress, bytes.count, &digest)
     }
     guard Data(digest.prefix(Self.macSize)) == mac else { throw ZipFolder.damaged }
 
@@ -96,9 +96,9 @@ final class ZipAesCipher: ZipCipher {
   func decrypt(_ data: Data) throws -> Data {
     while stream.count < data.count { try extendStream(by: data.count - stream.count) }
     var result = Data(count: data.count)
-    result.withUnsafeMutableBytes { output in
-      data.withUnsafeBytes { input in
-        stream.withUnsafeBytes { mask in
+    result.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) -> Void in
+      data.withUnsafeBytes { (input: UnsafeRawBufferPointer) -> Void in
+        stream.withUnsafeBytes { (mask: UnsafeRawBufferPointer) -> Void in
           for index in 0..<input.count { output[index] = input[index] ^ mask[index] }
         }
       }
@@ -111,7 +111,7 @@ final class ZipAesCipher: ZipCipher {
   private func extendStream(by count: Int) throws {
     let blocks = (count + 15) / 16
     var counters = Data(count: blocks * 16)
-    counters.withUnsafeMutableBytes { bytes in
+    counters.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) -> Void in
       for block in 0..<blocks {
         counter += 1
         bytes.storeBytes(of: counter.littleEndian, toByteOffset: block * 16, as: UInt64.self)
@@ -119,8 +119,8 @@ final class ZipAesCipher: ZipCipher {
     }
     var encrypted = Data(count: counters.count)
     var written = 0
-    let status = encrypted.withUnsafeMutableBytes { output in
-      counters.withUnsafeBytes { input in
+    let status = encrypted.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) -> CCCryptorStatus in
+      counters.withUnsafeBytes { (input: UnsafeRawBufferPointer) -> CCCryptorStatus in
         CCCryptorUpdate(cryptor, input.baseAddress, input.count, output.baseAddress, output.count, &written)
       }
     }
