@@ -34,6 +34,8 @@ Then run `pod install` or `npx react-native spm update`, and rebuild the app.
 - Android: a basic view for Word documents
 - An icon for every file type
 - `getThumbnail()` and `QuickViewThumbnail` also make an image for the URL of a video, without downloading all of it
+- `QuickViewThumbnail` shows a photo from a URL without a `thumbnail`
+- Thumbnails of photos and videos take much less storage
 
 ### Good to know
 

@@ -11,12 +11,13 @@ import {
 } from 'react-native';
 import { canMakeThumbnail, getThumbnail, open } from './api';
 import { toQuickViewError, type QuickViewError } from './errors';
+import { baseName, kindOf } from './fileKind';
 import type { OpenOptions } from './types';
 
 const VIDEO = /\.(mp4|m4v|mov|3gp|webm)$/i;
 
 export type QuickViewThumbnailProps = Omit<OpenOptions, 'sourceRect'> & {
-  /** Your image. Without it, one is created for local files and for videos. */
+  /** Your image. Without it, photos show themselves, and local files and videos get one. */
   thumbnail?: string;
   /** Defaults to true for videos. */
   playButton?: boolean;
@@ -64,9 +65,16 @@ export function QuickViewThumbnail({
   const name = title ?? fileName ?? path.split('/').pop();
   const isVideo = playButton ?? VIDEO.test(fileName ?? path);
   // Ignores an image that was created for an earlier uri.
-  const image = thumbnail ?? (created?.uri === uri ? created.image : undefined);
-
   const needsImage = !thumbnail && canMakeThumbnail(uri);
+  const image =
+    thumbnail ??
+    (needsImage
+      ? created?.uri === uri
+        ? created.image
+        : undefined
+      : kindOf(fileName ?? baseName(uri)) === 'image'
+        ? uri
+        : undefined);
   useEffect(() => {
     if (!needsImage) {
       return;
@@ -130,7 +138,12 @@ export function QuickViewThumbnail({
     >
       {image && (
         <Animated.Image
-          source={{ uri: image }}
+          source={{
+            uri: image,
+            // Only for the server of the file itself.
+            headers:
+              image === uri ? options.downloadOptions?.headers : undefined,
+          }}
           resizeMode="cover"
           onLoad={() =>
             Animated.timing(fade, {

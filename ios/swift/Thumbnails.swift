@@ -3,6 +3,7 @@ import CryptoKit
 import ImageIO
 import QuickLookThumbnailing
 import UIKit
+import UniformTypeIdentifiers
 
 enum Thumbnails {
   /// Fits the thumbnail inside `size`, in points. Call on the main thread.
@@ -27,7 +28,7 @@ enum Thumbnails {
       // Without this we would also get plain file icons.
       representationTypes: .thumbnail)
     QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumbnail, error in
-      guard let data = thumbnail?.uiImage.pngData() ?? imageData(of: file, size: size) else {
+      guard let image = thumbnail?.uiImage ?? image(of: file, size: size), let data = data(of: image, for: output) else {
         let reason = error.map { ": \($0.localizedDescription)" } ?? ""
         completion(.failure(QuickviewError(.unsupported, "No thumbnail for \(file.lastPathComponent)\(reason)")))
         return
@@ -42,7 +43,7 @@ enum Thumbnails {
     size: CGSize,
     completion: @escaping (Result<URL, QuickviewError>) -> Void
   ) {
-    let output = cachedFile(key: "\(url.absoluteString)|\(size.width)|\(size.height)")
+    let output = cachedFile(key: "\(url.absoluteString)|\(size.width)|\(size.height)", isOpaque: true)
     if FileManager.default.fileExists(atPath: output.path) {
       completion(.success(output))
       return
@@ -57,7 +58,7 @@ enum Thumbnails {
     generator.generateCGImagesAsynchronously(forTimes: [time]) { _, image, _, _, error in
       // Without this the generator would be gone before it is done.
       withExtendedLifetime(generator) {
-        guard let image, let data = UIImage(cgImage: image).pngData() else {
+        guard let image, let data = data(of: UIImage(cgImage: image), for: output) else {
           let reason = error.map { ": \($0.localizedDescription)" } ?? ""
           completion(.failure(QuickviewError(.unsupported, "No thumbnail for \(url.lastPathComponent)\(reason)")))
           return
@@ -79,7 +80,7 @@ enum Thumbnails {
   }
 
   /// Looks at the content only, for photos that are named as another type.
-  private static func imageData(of file: URL, size: CGSize) -> Data? {
+  private static func image(of file: URL, size: CGSize) -> UIImage? {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
@@ -88,7 +89,21 @@ enum Thumbnails {
     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     else { return nil }
-    return UIImage(cgImage: image).pngData()
+    return UIImage(cgImage: image)
+  }
+
+  private static func data(of image: UIImage, for output: URL) -> Data? {
+    output.pathExtension == "jpg" ? image.jpegData(compressionQuality: 0.85) : image.pngData()
+  }
+
+  /// Photos and videos without transparency, which are far smaller as JPEG.
+  private static func isOpaque(_ file: URL) -> Bool {
+    guard let type = UTType(filenameExtension: file.pathExtension) else { return false }
+    if type.conforms(to: .movie) { return true }
+    guard type.conforms(to: .image), let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    else { return false }
+    return properties[kCGImagePropertyHasAlpha] as? Bool != true
   }
 
   /// The date and size make an edited file get a new thumbnail.
@@ -96,11 +111,11 @@ enum Thumbnails {
     let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
     let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
     let bytes = (attributes?[.size] as? Int64) ?? 0
-    return cachedFile(key: "\(file.path)|\(modified)|\(bytes)|\(size.width)|\(size.height)")
+    return cachedFile(key: "\(file.path)|\(modified)|\(bytes)|\(size.width)|\(size.height)", isOpaque: isOpaque(file))
   }
 
-  private static func cachedFile(key: String) -> URL {
+  private static func cachedFile(key: String, isOpaque: Bool) -> URL {
     let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-    return DownloadCache.root.appendingPathComponent("thumbnails/\(name).png")
+    return DownloadCache.root.appendingPathComponent("thumbnails/\(name).\(isOpaque ? "jpg" : "png")")
   }
 }

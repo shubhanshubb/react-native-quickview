@@ -324,7 +324,7 @@ Tapping it plays the video in the native player. Closing the player stops it. Yo
 
 It takes every option of `open()` except `sourceRect`, and:
 
-- `thumbnail`: your image. Without it, one is created for local files and for videos.
+- `thumbnail`: your image. Without it, photos show themselves, and one is created for local files and for videos.
 - `playButton`: whether to show the button. Default: `true` for videos.
 - `style`, `playButtonStyle`, `playIconColor`.
 - `renderPlayButton({ opening })`: your own button.
