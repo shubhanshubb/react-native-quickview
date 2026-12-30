@@ -2,21 +2,43 @@
 
 ## 1.0.0 (1 January 2027)
 
-The public release.
+The first stable release. QuickView now does more than open one file: it can show, pick, paste, save and share them, all with native code.
 
-- `QuickViewGrid`: a native grid, mosaic or list of files, with filters, tile shapes, month labels, pinch to zoom and a scroll bar that can be dragged
-- `QuickViewMenu`: the system's own menu on a long press or a tap, with your own options
-- `QuickViewLink`: finds the link in a message and shows a preview of the page
+```sh
+npm install react-native-quickview@latest
+```
+
+Then run `pod install` or `npx react-native spm update`, and rebuild the app.
+
+### New components
+
+- **`QuickViewGrid`**: a native grid, mosaic or list of files, with filters, tile shapes, month labels, pinch to zoom and a scroll bar that can be dragged
+- **`QuickViewMenu`**: the system's own menu on a long press or a tap, with your own options
+- **`QuickViewLink`**: finds the link in a message and shows a preview of the page
+- **`QuickViewPaste`**: people can paste photos and files into your text box
+
+### New methods
+
+- `save()` puts a file in Photos or Files, `copy()` puts it on the clipboard, and `unzip()` opens a ZIP
+- `hasClipboardContent({ onlyNew: true })` is true only once for everything that is copied
+
+### Better previews
+
 - Gallery: a row of thumbnails to slide through
-- `QuickViewPaste`: people can paste photos and files into your text box
-- Pagination in the grid and the open gallery, with loading tiles
-- `save()`, `copy()` and `unzip()`
+- The grid and the open gallery can load more files as the user gets near the end, with loading tiles
 - ZIPs open as folders in the grid
-- Password-protected PDFs and ZIPs
+- Password-protected PDFs and ZIPs ask for the password. On Android, PDFs need Android 15 or later
+- Damaged files show a message instead of crashing the app
 - Android: a basic view for Word documents
-- Damaged files show a message on both platforms
 - An icon for every file type
-- A much shorter README, with the details in a [guide](docs/guide.md)
+
+### Good to know
+
+- To let users save photos on iOS, add `NSPhotoLibraryAddUsageDescription` to `Info.plist`
+- iOS: a photo closes with its close button, not by pulling it down
+- Not tested on a real Android phone yet. If you try it on one, please [tell us how it went](https://github.com/shubhanshubb/react-native-quickview/issues)
+
+The README is much shorter now. Every option is in the [guide](https://github.com/shubhanshubb/react-native-quickview/blob/main/docs/guide.md).
 
 ## 0.2.0 (December 2026)
 
