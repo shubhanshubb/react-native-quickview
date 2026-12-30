@@ -12,6 +12,7 @@ import {
 import QuickView, {
   QuickViewLink,
   QuickViewMenu,
+  QuickViewPaste,
   type SourceRect,
 } from 'react-native-quickview';
 import { Attachment } from './Attachment';
@@ -258,16 +259,18 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
         >
           <Text style={[styles.addText, { color: theme.accent }]}>Add</Text>
         </QuickViewMenu>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Message"
-          placeholderTextColor={theme.muted}
-          style={[
-            styles.input,
-            { color: theme.ink, backgroundColor: theme.background },
-          ]}
-        />
+        <QuickViewPaste onPaste={setAttached} style={styles.inputBox}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Message"
+            placeholderTextColor={theme.muted}
+            style={[
+              styles.input,
+              { color: theme.ink, backgroundColor: theme.background },
+            ]}
+          />
+        </QuickViewPaste>
         <Button title="Send" onPress={send} />
       </View>
     </KeyboardAvoidingView>
@@ -316,8 +319,8 @@ const styles = StyleSheet.create({
   removeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   add: { minHeight: 44, paddingLeft: 16, justifyContent: 'center' },
   addText: { fontSize: 15, fontWeight: '600' },
+  inputBox: { flex: 1 },
   input: {
-    flex: 1,
     minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 12,

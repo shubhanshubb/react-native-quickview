@@ -5,6 +5,13 @@ enum Clipboard {
   /// Only counts the items. Reading them is what makes iOS ask for permission.
   static var hasContent: Bool { UIPasteboard.general.numberOfItems > 0 }
 
+  /// True for a photo or file, and false for text and links. Text may come with
+  /// a picture of itself, from a spreadsheet for example. Doesn't read it either.
+  static var hasFile: Bool {
+    let types = UIPasteboard.general.types
+    return plainText.isDisjoint(with: types) && fileType(in: types) != nil
+  }
+
   private static let seenKey = "react-native-quickview.clipboard"
 
   /// True once for everything that is copied. Doesn't read it either.

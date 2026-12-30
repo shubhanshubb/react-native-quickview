@@ -6,7 +6,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import java.io.File
-import java.util.UUID
 
 class Clipboard(private val context: Context, private val files: ContentFiles) {
   private val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -34,11 +33,11 @@ class Clipboard(private val context: Context, private val files: ContentFiles) {
    */
   fun read(): String? {
     val item = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return null
-    item.uri?.takeIf { it.scheme == "content" }?.let { return Uri.fromFile(files.copyInto(newDirectory(), it)).toString() }
+    item.uri?.takeIf { it.scheme == "content" }?.let { return Uri.fromFile(files.copyInto(LocalFiles.newDirectory(context, "clipboard"), it)).toString() }
     val text = item.coerceToText(context)?.toString()?.takeIf { it.isNotBlank() } ?: return null
     val trimmed = text.trim()
     if (LINK.matches(trimmed)) return trimmed
-    return Uri.fromFile(File(newDirectory(), "Pasted text.txt").apply { writeText(text) }).toString()
+    return Uri.fromFile(File(LocalFiles.newDirectory(context, "clipboard"), "Pasted text.txt").apply { writeText(text) }).toString()
   }
 
   fun write(file: File) {
@@ -46,14 +45,6 @@ class Clipboard(private val context: Context, private val files: ContentFiles) {
     manager.setPrimaryClip(ClipData.newUri(context.contentResolver, file.name, uri))
     // The user knows about this one.
     seen.edit().putLong(SEEN, copiedAt()).apply()
-  }
-
-  private fun newDirectory(): File {
-    val directory = File(LocalFiles.cacheRoot(context), "clipboard-${UUID.randomUUID()}")
-    if (!directory.mkdirs()) {
-      throw QuickviewException(QuickviewException.IO, "Could not save the clipboard content.")
-    }
-    return directory
   }
 
   private companion object {

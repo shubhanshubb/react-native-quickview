@@ -186,4 +186,13 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 
 @end
 
+@protocol QuickviewPasteInterface <NSObject>
+
+@property (nonatomic, copy, nullable) void (^onPaste)(NSString *uri, NSString *name, double size, NSString *mimeType);
+@property (nonatomic, copy, nullable) void (^onError)(NSString *code, NSString *message);
+
+- (void)attachToView:(UIView *)view NS_SWIFT_NAME(attach(to:));
+
+@end
+
 NS_ASSUME_NONNULL_END

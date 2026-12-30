@@ -8,6 +8,7 @@ The public release.
 - `QuickViewMenu`: the system's own menu on a long press or a tap, with your own options
 - `QuickViewLink`: finds the link in a message and shows a preview of the page
 - Gallery: a row of thumbnails to slide through
+- `QuickViewPaste`: people can paste photos and files into your text box
 - Pagination in the grid and the open gallery, with loading tiles
 - `save()`, `copy()` and `unzip()`
 - ZIPs open as folders in the grid

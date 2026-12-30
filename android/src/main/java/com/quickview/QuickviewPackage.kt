@@ -12,7 +12,7 @@ class QuickviewPackage : BaseReactPackage() {
     if (name == QuickviewModule.NAME) QuickviewModule(reactContext) else null
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
-    listOf(EmbedViewManager(), GridViewManager(), MenuViewManager())
+    listOf(EmbedViewManager(), GridViewManager(), MenuViewManager(), PasteViewManager())
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(

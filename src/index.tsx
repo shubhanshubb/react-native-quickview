@@ -47,6 +47,7 @@ export {
   type QuickViewGridProps,
 } from './QuickViewGrid';
 export { QuickViewMenu, type QuickViewMenuProps } from './QuickViewMenu';
+export { QuickViewPaste, type QuickViewPasteProps } from './QuickViewPaste';
 export { QuickViewLink, type QuickViewLinkProps } from './QuickViewLink';
 export { findLink } from './linkPreview';
 export type { MenuAction, MenuFile, MenuItem } from './menu';

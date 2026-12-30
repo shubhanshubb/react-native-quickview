@@ -208,6 +208,22 @@ const thumbnail = await QuickView.getThumbnail({
 
 **Pasted files**
 
+Put your text box in `QuickViewPaste`. A long press on it then offers Paste for a copied photo or file too, not only for text:
+
+```jsx
+import { QuickViewPaste } from 'react-native-quickview';
+
+<QuickViewPaste onPaste={(file) => setAttachment(file)}>
+  <TextInput value={text} onChangeText={setText} />
+</QuickViewPaste>;
+```
+
+- `file` has the same `uri`, `name`, `size` and `mimeType` as a [picked file](#about-picked-files).
+- Text is pasted into the text box as usual.
+- On Android it also takes GIFs, stickers and pictures from the keyboard.
+
+For a paste button of your own:
+
 ```jsx
 await QuickView.openClipboard(); // A copied file, photo, text or link
 ```
