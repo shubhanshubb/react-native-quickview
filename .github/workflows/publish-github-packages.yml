@@ -39,7 +39,7 @@ jobs:
             exit 0
           fi
           if [[ "$VERSION" == *-* ]]; then
-            npm publish --tag beta
+            npm publish --tag next
           else
             npm publish
           fi

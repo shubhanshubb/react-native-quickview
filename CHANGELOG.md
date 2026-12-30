@@ -49,7 +49,7 @@ The README is much shorter now. Every option is in the [guide](https://github.co
 
 ## 0.1.1 (December 2026)
 
-- The README now says that 0.1.x is a beta. No code changes
+- README update. No code changes
 
 ## 0.1.0 (December 2026)
 

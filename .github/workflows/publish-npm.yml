@@ -43,12 +43,12 @@ jobs:
       - run: yarn test
 
       # Builds lib first, through the `prepare` script. Versions with a hyphen,
-      # such as 1.1.0-beta.0, go under the `beta` tag.
+      # such as 1.1.0-rc.0, go under the `next` tag.
       - name: Publish
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           if [[ "$VERSION" == *-* ]]; then
-            npm publish --access public --provenance --tag beta
+            npm publish --access public --provenance --tag next
           else
             npm publish --access public --provenance
           fi
