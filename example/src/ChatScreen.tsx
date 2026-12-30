@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -96,6 +97,13 @@ export function ChatScreen({ onBack }: { onBack: () => void }) {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () =>
+      scroll.current?.scrollToEnd()
+    );
+    return () => subscription.remove();
   }, []);
 
   // Stands in for a real upload.

@@ -6,6 +6,9 @@ import android.view.MotionEvent
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.uimanager.BackgroundStyleApplicator
+import com.facebook.react.uimanager.LengthPercentage
+import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.ViewManagerDelegate
@@ -13,6 +16,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.uimanager.events.NativeGestureUtil
 import com.facebook.react.viewmanagers.QuickviewMenuViewManagerDelegate
 import com.facebook.react.viewmanagers.QuickviewMenuViewManagerInterface
+import com.facebook.react.uimanager.style.BorderRadiusProp
 import com.facebook.react.views.view.ReactViewGroup
 
 /** Shows a menu when its content, made by React Native, is pressed for longer. */
@@ -83,6 +87,27 @@ class MenuViewManager : ViewGroupManager<MenuView>(), QuickviewMenuViewManagerIn
   override fun getDelegate(): ViewManagerDelegate<MenuView> = delegate
 
   override fun getName() = NAME
+
+  // React Native only does this for its own views.
+  override fun setBorderRadius(view: MenuView, borderRadius: Float) =
+    setCorner(view, BorderRadiusProp.BORDER_RADIUS, borderRadius)
+
+  override fun setBorderTopLeftRadius(view: MenuView, borderRadius: Float) =
+    setCorner(view, BorderRadiusProp.BORDER_TOP_LEFT_RADIUS, borderRadius)
+
+  override fun setBorderTopRightRadius(view: MenuView, borderRadius: Float) =
+    setCorner(view, BorderRadiusProp.BORDER_TOP_RIGHT_RADIUS, borderRadius)
+
+  override fun setBorderBottomLeftRadius(view: MenuView, borderRadius: Float) =
+    setCorner(view, BorderRadiusProp.BORDER_BOTTOM_LEFT_RADIUS, borderRadius)
+
+  override fun setBorderBottomRightRadius(view: MenuView, borderRadius: Float) =
+    setCorner(view, BorderRadiusProp.BORDER_BOTTOM_RIGHT_RADIUS, borderRadius)
+
+  private fun setCorner(view: MenuView, corner: BorderRadiusProp, radius: Float) {
+    val length = if (radius.isNaN()) null else LengthPercentage(radius, LengthPercentageType.POINT)
+    BackgroundStyleApplicator.setBorderRadius(view, corner, length)
+  }
 
   override fun createViewInstance(context: ThemedReactContext) = MenuView(context)
 

@@ -23,6 +23,14 @@
   <string name="quickview_unavailable">This file could not be loaded.</string>
   <string name="quickview_unsupported">This type of file can\'t be shown here. Share it to open it in another app.</string>
   <string name="quickview_password">This PDF is protected with a password.</string>
+  <string name="quickview_password_title">Password</string>
+  <string name="quickview_password_message">%1$s is protected.</string>
+  <string name="quickview_password_wrong">That password didn\'t work. Try again.</string>
   <string name="quickview_truncated">Showing the first %1$s. Share the file to open all of it.</string>
+  <string name="quickview_open_external">Open in another app</string>
+  <string name="quickview_document_truncated">The rest of this document is too long to be shown here.</string>
+  <string name="quickview_basic">Basic view. The layout may look different.</string>
+  <string name="quickview_doc_failed">This document can\'t be shown here. It may be damaged, or protected with a password.</string>
   <string name="quickview_page">%1$d of %2$d</string>
+  <string name="quickview_password_enter">Enter password</string>
 </resources>

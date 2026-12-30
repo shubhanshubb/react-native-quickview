@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -29,6 +31,8 @@ import kotlin.math.roundToInt
 class PdfView(
   context: Context,
   private val onPage: (page: Int, count: Int) -> Unit,
+  /** It is protected. Call `load` again with a password. */
+  private val onLocked: (wrong: Boolean) -> Unit,
   private val onError: (Exception) -> Unit
 ) : RecyclerView(context) {
   val isZoomed get() = scale > 1.01f
@@ -98,11 +102,12 @@ class PdfView(
     })
   }
 
-  fun load(file: File) = worker.execute {
+  fun load(file: File, password: String? = null) = worker.execute {
     try {
+      descriptor?.close()
       val opened = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
       descriptor = opened
-      val pdf = PdfRenderer(opened)
+      val pdf = open(opened, password)
       renderer = pdf
       val ratio = pdf.openPage(0).use { it.height / it.width.toFloat() }
       val count = pdf.pageCount
@@ -114,10 +119,27 @@ class PdfView(
         adapter?.notifyDataSetChanged()
         onPage(1, count)
       }
+    } catch (error: SecurityException) {
+      main.post {
+        when {
+          closed -> Unit
+          canUnlock -> onLocked(password != null)
+          else -> onError(error)
+        }
+      }
     } catch (error: Exception) {
       main.post { if (!closed) onError(error) }
     }
   }
+
+  private val canUnlock get() = Build.VERSION.SDK_INT >= 35
+
+  private fun open(file: ParcelFileDescriptor, password: String?) =
+    if (password != null && Build.VERSION.SDK_INT >= 35) {
+      PdfRenderer(file, LoadParams.Builder().setPassword(password).build())
+    } else {
+      PdfRenderer(file)
+    }
 
   fun release() {
     closed = true

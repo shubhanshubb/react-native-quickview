@@ -1,5 +1,6 @@
 package com.quickview.viewer
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -37,6 +38,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.quickview.ExternalApps
 import com.quickview.FileTypes
 import com.quickview.LocalFiles
+import com.quickview.PasswordPrompt
 import com.quickview.PreviewSession
 import com.quickview.QuickviewException
 import com.quickview.R
@@ -89,6 +91,7 @@ class QuickviewActivity : AppCompatActivity() {
     pager = GalleryPager(this, session.items, session.index, ::createPage) {
       session.index = it
       showBars()
+      locked.remove(it)?.invoke()
       strip?.select(it)
       session.grid?.get()?.reveal(it)
       session.onIndexChange(it)
@@ -155,6 +158,7 @@ class QuickviewActivity : AppCompatActivity() {
 
   override fun onDestroy() {
     super.onDestroy()
+    passwordPrompt?.dismiss()
     worker.shutdown()
     if (!::pager.isInitialized) return
     pager.release()
@@ -166,6 +170,12 @@ class QuickviewActivity : AppCompatActivity() {
   private val item get() = session.items[pager.index]
 
   private fun kindOf(file: File?) = file?.let { FileTypes.viewerFor(it.extension, Build.VERSION.SDK_INT) }
+
+  /** Documents that the user was told about. */
+  private val noticed = HashSet<Any>()
+  /** Asks for the password of a file that isn't showing yet. */
+  private val locked = HashMap<Int, () -> Unit>()
+  private var passwordPrompt: AlertDialog? = null
 
   private fun createPage(position: Int): FileView? {
     val item = session.items[position]
@@ -180,6 +190,12 @@ class QuickviewActivity : AppCompatActivity() {
       listener = object : FileView.Listener {
         override fun onTap() = toggleChrome()
 
+        override fun onPassword(wrong: Boolean, answer: (String?) -> Unit) {
+          val ask = { askPassword(item.title ?: file.name, wrong, answer) }
+          // Files beside the current one are loaded too. Those wait for their turn.
+          if (isCurrent()) ask() else locked[position] = ask
+        }
+
         override fun onPage(page: Int, count: Int) {
           if (isCurrent()) showPageText()
         }
@@ -189,6 +205,11 @@ class QuickviewActivity : AppCompatActivity() {
       // Android 8.0 crashes when a see-through screen asks to be rotated.
       onRotate = if (Build.VERSION.SDK_INT == 26) null else ::rotate
     )
+  }
+
+  private fun askPassword(name: String, wrong: Boolean, answer: (String?) -> Unit) {
+    if (isFinishing || isDestroyed) return
+    passwordPrompt = PasswordPrompt.forPdf(this, name, wrong, answer)
   }
 
   private fun rotate() {
@@ -225,6 +246,9 @@ class QuickviewActivity : AppCompatActivity() {
     createTopBar(item.file)
     createBottomBar()
     padBars()
+    if (kindOf(item.file) == ViewerKind.DOC && noticed.add(item)) {
+      Toast.makeText(this, R.string.quickview_basic, Toast.LENGTH_SHORT).show()
+    }
     // The page is only created during the next layout.
     frame.post { showControls() }
   }
@@ -256,6 +280,12 @@ class QuickviewActivity : AppCompatActivity() {
         marginEnd = dp(12)
       })
       if (file == null) return@apply
+      // The basic view leaves things out, and other files have no view at all.
+      if (kindOf(file).let { it == null || it == ViewerKind.DOC }) {
+        addView(button(R.drawable.quickview_ic_open, R.string.quickview_open_external) {
+          orToast { ExternalApps.open(this@QuickviewActivity, file) }
+        }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
+      }
       addView(button(R.drawable.quickview_ic_save, R.string.quickview_save) {
         if (Build.VERSION.SDK_INT >= 29) {
           save { SaveToDevice.save(this@QuickviewActivity, file) }
@@ -265,14 +295,16 @@ class QuickviewActivity : AppCompatActivity() {
         }
       }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) })
       addView(button(R.drawable.quickview_ic_share, R.string.quickview_share) {
-        try {
-          ExternalApps.share(this@QuickviewActivity, file)
-        } catch (error: QuickviewException) {
-          Toast.makeText(this@QuickviewActivity, error.message, Toast.LENGTH_LONG).show()
-        }
+        orToast { ExternalApps.share(this@QuickviewActivity, file) }
       })
     }
     frame.card.addView(topBar, 1, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+  }
+
+  private fun orToast(work: () -> Unit) = try {
+    work()
+  } catch (error: QuickviewException) {
+    Toast.makeText(this, error.message, Toast.LENGTH_LONG).show()
   }
 
   /** `work` returns where the file went. */

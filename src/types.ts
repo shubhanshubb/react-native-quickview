@@ -118,6 +118,14 @@ export type OpenGalleryOptions = Pick<
 
 export type OpenClipboardOptions = Omit<OpenOptions, 'uri' | 'fileName'>;
 
+export type ClipboardContentOptions = {
+  /**
+   * `true` only once for everything that is copied, also after a restart. Use
+   * it to offer a preview without asking again and again. Default: false.
+   */
+  onlyNew?: boolean;
+};
+
 export type PickOptions = {
   /**
    * - 'file': the file picker, for any type of file. The default.
@@ -168,6 +176,8 @@ export type SaveOptions = {
 export type UnzipOptions = {
   /** A local file. Download remote files first. */
   uri: string;
+  /** Rejects with E_PASSWORD if the ZIP needs one, or if this one is wrong. */
+  password?: string;
 };
 
 export type ZipEntry = {

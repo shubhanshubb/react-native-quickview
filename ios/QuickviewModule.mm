@@ -170,9 +170,27 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl copyWithUri:uri resolve:resolve reject:rejecter(reject)];
 }
 
-- (void)unzip:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)unzip:(NSString *)uri
+     password:(NSString *)password
+      resolve:(RCTPromiseResolveBlock)resolve
+       reject:(RCTPromiseRejectBlock)reject
 {
-  [_impl unzipWithUri:uri resolve:resolve reject:rejecter(reject)];
+  [_impl unzipWithUri:uri password:password resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)askPassword:(NSString *)title
+            message:(NSString *)message
+            confirm:(NSString *)confirm
+             cancel:(NSString *)cancel
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl askPasswordWithTitle:title
+                      message:message
+                      confirm:confirm
+                       cancel:cancel
+                      resolve:resolve
+                       reject:rejecter(reject)];
 }
 
 - (void)showToast:(NSString *)message
@@ -180,9 +198,11 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl showToast:message];
 }
 
-- (void)hasClipboardContent:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)hasClipboardContent:(BOOL)onlyNew
+                    resolve:(RCTPromiseResolveBlock)resolve
+                     reject:(RCTPromiseRejectBlock)reject
 {
-  [_impl hasClipboardContentWithResolve:resolve reject:rejecter(reject)];
+  [_impl hasClipboardContentOnlyNew:onlyNew resolve:resolve reject:rejecter(reject)];
 }
 
 - (void)readClipboard:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

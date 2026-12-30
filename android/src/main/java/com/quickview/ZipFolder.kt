@@ -1,7 +1,9 @@
 package com.quickview
 
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
@@ -12,8 +14,9 @@ class ZipFolder(
   private val maxBytes: Long = 2L shl 30
 ) {
   /** The folder with the files. An unchanged ZIP is unpacked only once. */
-  fun unpack(file: File): File {
-    val key = Downloader.sha256("${file.path}|${file.length()}|${file.lastModified()}")
+  fun unpack(file: File, password: String? = null): File {
+    val secret = if (password == null) "" else "|$session|$password"
+    val key = Downloader.sha256("${file.path}|${file.length()}|${file.lastModified()}$secret")
     val folder = File(cacheRoot, "zip-$key")
     if (folder.isDirectory) return folder
 
@@ -21,8 +24,22 @@ class ZipFolder(
     val partial = File(cacheRoot, "unzip-${System.nanoTime()}")
     try {
       if (!partial.mkdirs()) throw IOException("The ZIP could not be unpacked.")
-      ZipFile(file).use { unpack(it, partial) }
+      // If it can't be read at all, ZipFile says why.
+      val locked = runCatching { LockedZip(file) }.getOrNull()
+      if (locked?.entries?.any { it.locked } == true) {
+        locked.use { zip ->
+          if (password == null) throw ZipPasswordException()
+          unpack(zip.entries, partial, { it.name }, { it.isDirectory }) { entry -> openLocked(zip, entry, password) }
+        }
+      } else {
+        locked?.close()
+        ZipFile(file).use { zip ->
+          unpack(zip.entries().toList(), partial, { it.name }, { it.isDirectory }) { zip.getInputStream(it) }
+        }
+      }
       if (!partial.renameTo(folder) && !folder.isDirectory) throw IOException("The ZIP could not be unpacked.")
+    } catch (error: ZipPasswordException) {
+      throw QuickviewException(QuickviewException.PASSWORD, "This ZIP is protected with a password.")
     } catch (error: ZipException) {
       throw damaged(error)
     } catch (error: IllegalArgumentException) {
@@ -36,16 +53,31 @@ class ZipFolder(
     return folder
   }
 
-  private fun unpack(zip: ZipFile, folder: File) {
-    if (zip.size() > maxFiles) throw tooLarge()
+  /** The older encryption accepts some wrong passwords, and then the data makes no sense. */
+  private fun openLocked(zip: LockedZip, entry: LockedZip.Entry, password: String): InputStream {
+    val input = zip.open(entry, password)
+    if (!entry.locked || entry.aesStrength != null) return input
+    return object : FilterInputStream(input) {
+      override fun read(buffer: ByteArray, offset: Int, count: Int) = try {
+        super.read(buffer, offset, count)
+      } catch (error: IOException) {
+        throw ZipPasswordException()
+      }
+    }
+  }
+
+  private fun <T> unpack(
+    entries: List<T>, folder: File, nameOf: (T) -> String, isFolder: (T) -> Boolean, open: (T) -> InputStream?
+  ) {
+    if (entries.size > maxFiles) throw tooLarge()
     var total = 0L
     val buffer = ByteArray(1 shl 16)
-    for (entry in zip.entries()) {
-      val path = if (entry.isDirectory) null else safePath(entry.name)
+    for (entry in entries) {
+      val path = if (isFolder(entry)) null else safePath(nameOf(entry))
       val target = path?.let { File(folder, it) } ?: continue
       if (target.exists()) continue
       target.parentFile?.mkdirs()
-      val input = zip.getInputStream(entry) ?: throw ZipException("No data")
+      val input = open(entry) ?: throw ZipException("No data")
       input.use { source ->
         target.outputStream().use { output ->
           while (true) {
@@ -62,12 +94,18 @@ class ZipFolder(
   }
 
   private fun damaged(cause: Exception) =
-    QuickviewException(QuickviewException.IO, "This ZIP is damaged, or protected with a password.").apply { initCause(cause) }
+    QuickviewException(QuickviewException.IO, "This ZIP is damaged.").apply { initCause(cause) }
 
   private fun tooLarge() =
     QuickviewException(QuickviewException.TOO_LARGE, "This ZIP has too many files, or is too large.")
 
   companion object {
+    /**
+     * Unpacked files of a locked ZIP are only found again by the same password,
+     * and until the app is closed.
+     */
+    private val session = java.util.UUID.randomUUID().toString()
+
     /** Null for files the system added, and for paths that would lead out of the folder. */
     fun safePath(name: String): String? {
       val parts = name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }

@@ -1,8 +1,21 @@
 # Changelog
 
-## 1.0.0 (planned for 1 January 2027)
+## 1.0.0 (1 January 2027)
 
 The public release.
+
+- `QuickViewGrid`: a native grid, mosaic or list of files, with filters, tile shapes, month labels, pinch to zoom and a scroll bar that can be dragged
+- `QuickViewMenu`: the system's own menu on a long press or a tap, with your own options
+- `QuickViewLink`: finds the link in a message and shows a preview of the page
+- Gallery: a row of thumbnails to slide through
+- Pagination in the grid and the open gallery, with loading tiles
+- `save()`, `copy()` and `unzip()`
+- ZIPs open as folders in the grid
+- Password-protected PDFs and ZIPs
+- Android: a basic view for Word documents
+- Damaged files show a message on both platforms
+- An icon for every file type
+- A much shorter README, with the details in a [guide](docs/guide.md)
 
 ## 0.2.0 (December 2026)
 

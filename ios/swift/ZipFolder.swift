@@ -14,12 +14,23 @@ enum ZipFolder {
     let packedSize: Int
     let size: UInt64
     let headerOffset: Int
+    let crc: UInt32
+    let isLocked: Bool
+    /// What the header of an encrypted file has to end with.
+    let check: UInt8
+    /// 1 to 3. Nil if it isn't AES.
+    let aesStrength: Int?
   }
 
+  /// Unpacked files of a locked ZIP are only found again by the same password,
+  /// and until the app is closed.
+  private static let session = UUID().uuidString
+
   /// The folder with the files. An unchanged ZIP is unpacked only once.
-  static func unpack(_ file: URL) throws -> URL {
+  static func unpack(_ file: URL, password: String? = nil) throws -> URL {
     let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
     let key = "\(file.path)|\(values?.fileSize ?? 0)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+      + (password.map { "|\(session)|\($0)" } ?? "")
     let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     let folder = DownloadCache.root.appendingPathComponent("zip-\(hash)", isDirectory: true)
     if FileManager.default.fileExists(atPath: folder.path) { return folder }
@@ -28,12 +39,14 @@ enum ZipFolder {
     let partial = try DownloadCache.newDirectory(prefix: "unzip")
     defer { try? FileManager.default.removeItem(at: partial) }
     let data = try Data(contentsOf: file, options: .mappedIfSafe)
-    for entry in try entries(of: data) {
+    let entries = try entries(of: data)
+    if password == nil, entries.contains(where: \.isLocked) { throw locked }
+    for entry in entries {
       let destination = partial.appendingPathComponent(entry.path, isDirectory: false)
       guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
       try FileManager.default.createDirectory(
         at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try write(entry, of: data, to: destination)
+      try write(entry, of: data, password: password ?? "", to: destination)
     }
     try? FileManager.default.moveItem(at: partial, to: folder)
     guard FileManager.default.fileExists(atPath: folder.path) else {
@@ -74,7 +87,9 @@ enum ZipFolder {
     for _ in 0..<count {
       guard try number(data, position, 4) == 0x0201_4b50 else { throw damaged }
       let flags = try number(data, position + 8, 2)
-      let method = try number(data, position + 10, 2)
+      var method = try number(data, position + 10, 2)
+      let modified = try number(data, position + 12, 2)
+      let crc = UInt32(try number(data, position + 16, 4))
       let packedSize = try number(data, position + 20, 4)
       let size = UInt64(try number(data, position + 24, 4))
       let nameLength = try number(data, position + 28, 2)
@@ -82,12 +97,14 @@ enum ZipFolder {
       let commentLength = try number(data, position + 32, 2)
       let headerOffset = try number(data, position + 42, 4)
       let name = try bytes(data, position + 46, nameLength)
+      let extra = try bytes(data, position + 46 + nameLength, extraLength)
       position += 46 + nameLength + extraLength + commentLength
 
       let text = String(data: name, encoding: .utf8) ?? String(data: name, encoding: .isoLatin1) ?? ""
       guard let path = safePath(text) else { continue }
-      if flags & 1 != 0 {
-        throw QuickviewError(.unsupported, "This ZIP is protected with a password.")
+      var strength: Int?
+      if method == 99 {
+        (strength, method) = try aesField(extra)
       }
       guard method == 0 || method == 8 else {
         throw QuickviewError(.unsupported, "This ZIP uses a compression that can't be opened here.")
@@ -95,9 +112,47 @@ enum ZipFolder {
       total += size
       guard total <= maxBytes else { throw tooLarge }
       entries.append(
-        Entry(path: path, isDeflated: method == 8, packedSize: packedSize, size: size, headerOffset: headerOffset))
+        Entry(path: path, isDeflated: method == 8, packedSize: packedSize, size: size, headerOffset: headerOffset,
+          crc: crc, isLocked: flags & 1 != 0,
+          // With a size after the data, the checksum wasn't known yet.
+          check: UInt8(truncatingIfNeeded: flags & 8 != 0 ? modified >> 8 : Int(crc >> 24)), aesStrength: strength))
     }
     return entries
+  }
+
+  private static func aesField(_ extra: Data) throws -> (strength: Int, method: Int) {
+    var position = 0
+    while position + 11 <= extra.count {
+      if try number(extra, position, 2) == 0x9901 {
+        let strength = try number(extra, position + 8, 1)
+        guard (1...3).contains(strength) else { throw damaged }
+        return (strength, try number(extra, position + 9, 2))
+      }
+      position += 4 + (try number(extra, position + 2, 2))
+    }
+    throw damaged
+  }
+
+  /// The encrypted data without what surrounds it, and what decrypts it.
+  private static func unlock(_ entry: Entry, _ packed: Data, _ password: String) throws -> (Data, ZipCipher) {
+    if let strength = entry.aesStrength {
+      let saltSize = ZipAesCipher.saltSize(strength: strength)
+      let bodySize = packed.count - saltSize - 2 - ZipAesCipher.macSize
+      guard bodySize >= 0 else { throw damaged }
+      let body = try bytes(packed, saltSize + 2, bodySize)
+      guard
+        let cipher = try ZipAesCipher(
+          password: password, strength: strength, salt: try bytes(packed, 0, saltSize),
+          verifier: try bytes(packed, saltSize, 2), body: body,
+          mac: try bytes(packed, saltSize + 2 + bodySize, ZipAesCipher.macSize))
+      else { throw locked }
+      return (body, cipher)
+    }
+    let size = ZipCryptoCipher.headerSize
+    guard
+      let cipher = ZipCryptoCipher(password: password, header: try bytes(packed, 0, size), check: entry.check)
+    else { throw locked }
+    return (try bytes(packed, size, packed.count - size), cipher)
   }
 
   /// Nil for folders, for files the system added, and for paths that would
@@ -112,11 +167,20 @@ enum ZipFolder {
     return parts.joined(separator: "/")
   }
 
-  private static func write(_ entry: Entry, of data: Data, to destination: URL) throws {
+  private static func write(_ entry: Entry, of data: Data, password: String, to destination: URL) throws {
+    // The older encryption accepts some wrong passwords, and then the data makes no sense.
+    let isUnsure = entry.isLocked && entry.aesStrength == nil
+    do { try unpack(entry, of: data, password: password, to: destination) } catch let error as QuickviewError
+      where isUnsure && error.message == damaged.message { throw locked }
+  }
+
+  private static func unpack(_ entry: Entry, of data: Data, password: String, to destination: URL) throws {
     let header = entry.headerOffset
     guard try number(data, header, 4) == 0x0403_4b50 else { throw damaged }
     let start = header + 30 + (try number(data, header + 26, 2)) + (try number(data, header + 28, 2))
-    let packed = try bytes(data, start, entry.packedSize)
+    var packed = try bytes(data, start, entry.packedSize)
+    var cipher: ZipCipher?
+    if entry.isLocked { (packed, cipher) = try unlock(entry, packed, password) }
 
     guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
       throw QuickviewError(.io, "There may not be enough space to unpack the ZIP.")
@@ -124,24 +188,29 @@ enum ZipFolder {
     let output = try FileHandle(forWritingTo: destination)
     defer { try? output.close() }
     var written: UInt64 = 0
+    var crc: UInt32 = 0xFFFF_FFFF
     // Stops a file that unpacks to more than it says.
     func append(_ chunk: Data) throws {
       written += UInt64(chunk.count)
       guard written <= entry.size else { throw damaged }
+      if cipher != nil { crc = ZipCrc.update(crc, chunk) }
       try output.write(contentsOf: chunk)
+    }
+    var offset = packed.startIndex
+    func read(_ length: Int) throws -> Data? {
+      let next = min(offset + length, packed.endIndex)
+      defer { offset = next }
+      guard offset < next else { return nil }
+      let chunk = packed.subdata(in: offset..<next)
+      return try cipher?.decrypt(chunk) ?? chunk
     }
 
     if !entry.isDeflated {
-      try append(packed)
+      while let chunk = try autoreleasepool(invoking: { try read(1 << 16) }) { try append(chunk) }
     } else if entry.size > 0 {
-      var offset = packed.startIndex
       let filter: InputFilter<Data>
       do {
-        filter = try InputFilter(.decompress, using: .zlib) { length in
-          let next = min(offset + length, packed.endIndex)
-          defer { offset = next }
-          return offset < next ? packed.subdata(in: offset..<next) : nil
-        }
+        filter = try InputFilter(.decompress, using: .zlib) { try read($0) }
       } catch { throw damaged }
       while true {
         let more = try autoreleasepool { () -> Bool in
@@ -155,6 +224,8 @@ enum ZipFolder {
       }
     }
     guard written == entry.size else { throw damaged }
+    // AES was verified before, and may have no checksum.
+    if cipher != nil, entry.aesStrength == nil, ~crc != entry.crc { throw damaged }
   }
 
   private static func number(_ data: Data, _ offset: Int, _ length: Int) throws -> Int {
@@ -167,6 +238,7 @@ enum ZipFolder {
     return data[start..<start + length]
   }
 
-  private static let damaged = QuickviewError(.io, "This ZIP is damaged.")
+  private static let locked = QuickviewError(.password, "This ZIP is protected with a password.")
+  static let damaged = QuickviewError(.io, "This ZIP is damaged.")
   private static let tooLarge = QuickviewError(.tooLarge, "This ZIP has too many files, or is too large.")
 }

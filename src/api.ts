@@ -4,6 +4,7 @@ import { QuickViewError, toQuickViewError } from './errors';
 import { baseName, extensionOf, kindOf } from './fileKind';
 import { showError } from './toast';
 import type {
+  ClipboardContentOptions,
   CanPreviewOptions,
   CopyOptions,
   DownloadOptions,
@@ -414,9 +415,41 @@ export async function unzip(options: UnzipOptions): Promise<ZipEntry[]> {
     );
   }
   try {
-    return await Native.unzip(options.uri);
+    return await Native.unzip(options.uri, options.password ?? null);
   } catch (error) {
     throw toQuickViewError(error);
+  }
+}
+
+/** Asks for the password as often as needed. Null if the user cancels. */
+export async function unzipAsking(
+  uri: string,
+  name: string
+): Promise<ZipEntry[] | null> {
+  let password: string | undefined;
+  for (;;) {
+    try {
+      return await unzip({ uri, password });
+    } catch (error) {
+      if (toQuickViewError(error).code !== 'E_PASSWORD') {
+        throw error;
+      }
+    }
+    const message =
+      password === undefined
+        ? `${name} is protected.`
+        : "That password didn't work. Try again.";
+    const answer = await Native.askPassword(
+      'Password',
+      message,
+      'Open',
+      'Cancel'
+    );
+    // Cancelled. An empty answer from iOS arrives as undefined, not null.
+    if (answer == null) {
+      return null;
+    }
+    password = answer;
   }
 }
 
@@ -443,9 +476,11 @@ export async function getThumbnail(options: ThumbnailOptions): Promise<string> {
 }
 
 /** Whether something was copied. Doesn't read it, so no permission prompt. */
-export async function hasClipboardContent(): Promise<boolean> {
+export async function hasClipboardContent({
+  onlyNew = false,
+}: ClipboardContentOptions = {}): Promise<boolean> {
   try {
-    return await Native.hasClipboardContent();
+    return await Native.hasClipboardContent(onlyNew);
   } catch (error) {
     throw toQuickViewError(error);
   }

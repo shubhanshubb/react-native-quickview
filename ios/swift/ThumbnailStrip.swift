@@ -206,9 +206,9 @@ final class ThumbnailStrip: UIView, UICollectionViewDataSource, UICollectionView
       picture.layer.borderColor = UIColor.clear.cgColor
       icon.isHidden = false
       icon.fileExtension = item.label
-      accessibilityLabel = item.previewItemTitle ?? item.previewItemURL?.lastPathComponent
+      accessibilityLabel = item.previewItemTitle ?? (item.isUnavailable ? item.label : item.previewItemURL?.lastPathComponent)
       let source = item.image.isEmpty ? item.previewItemURL?.absoluteString ?? "" : item.image
-      guard !source.isEmpty, !Self.texts.contains(item.label) else { return }
+      guard !source.isEmpty, !item.isUnavailable, !Self.texts.contains(item.label) else { return }
       load = images.load(source, fileName: nil, side: ThumbnailStrip.height) { [weak self] image in
         self?.picture.image = image
         self?.icon.isHidden = image != nil

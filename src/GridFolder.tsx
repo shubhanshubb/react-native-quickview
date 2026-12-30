@@ -1,4 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   BackHandler,
   Pressable,
@@ -7,6 +14,9 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+
+/** Tells a folder that one inside it has opened, or closed. */
+const InnerFolder = createContext<(open: boolean) => void>(() => {});
 
 /** Covers the grid with the files of a folder, and a way back. */
 export function GridFolder({
@@ -21,6 +31,13 @@ export function GridFolder({
   children: ReactNode;
 }) {
   const color = useColorScheme() === 'dark' ? '#FFFFFF' : '#10161C';
+  // Only the innermost folder shows its header.
+  const [covered, setCovered] = useState(false);
+  const tellParent = useContext(InnerFolder);
+  useEffect(() => {
+    tellParent(true);
+    return () => tellParent(false);
+  }, [tellParent]);
   const back = useRef(onBack);
   useEffect(() => {
     back.current = onBack;
@@ -39,7 +56,7 @@ export function GridFolder({
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <View style={styles.header}>
+      <View style={[styles.header, covered && styles.covered]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={backLabel}
@@ -58,13 +75,14 @@ export function GridFolder({
           {title}
         </Text>
       </View>
-      {children}
+      <InnerFolder.Provider value={setCovered}>{children}</InnerFolder.Provider>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   header: { height: 48, flexDirection: 'row', alignItems: 'center' },
+  covered: { display: 'none' },
   back: {
     width: 48,
     height: 48,

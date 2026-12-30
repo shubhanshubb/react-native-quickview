@@ -1,6 +1,7 @@
 package com.quickview
 
 import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -23,7 +24,9 @@ import java.util.concurrent.Executors
 @SuppressLint("ViewConstructor")
 class EmbedView(context: ThemedReactContext) : HostView(context), FileView.Listener {
   private var uri = ""
+  private var fileName = ""
   private var content: FileView? = null
+  private var kind: ViewerKind? = null
   private var pageLabel: TextView? = null
 
   fun show(next: String) {
@@ -53,8 +56,10 @@ class EmbedView(context: ThemedReactContext) : HostView(context), FileView.Liste
   }
 
   private fun show(file: File) {
+    fileName = file.name
     val kind = FileTypes.viewerFor(file.extension, Build.VERSION.SDK_INT)
       ?: return fail(QuickviewException(QuickviewException.UNSUPPORTED, "${file.name} can't be previewed in the app"))
+    this.kind = kind
     val colors = ViewerColors.of(context, kind)
     val view = FileView(context, file, kind, colors, this)
     content = view
@@ -92,6 +97,12 @@ class EmbedView(context: ThemedReactContext) : HostView(context), FileView.Liste
     }
   }
 
+  override fun onPassword(wrong: Boolean, answer: (String?) -> Unit) {
+    val activity = reactContext.currentActivity
+    if (activity == null || !isAttachedToWindow) answer(null)
+    else PasswordPrompt.forPdf(activity, fileName, wrong, answer)
+  }
+
   override fun onLoad() = emit("topFileLoad", Arguments.createMap())
 
   override fun onError(message: String) = fail(QuickviewException(QuickviewException.IO, message))
@@ -110,6 +121,11 @@ class EmbedView(context: ThemedReactContext) : HostView(context), FileView.Liste
       if (keep) parent?.requestDisallowInterceptTouchEvent(true)
     }
     return super.dispatchTouchEvent(event)
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    content?.recolor(ViewerColors.of(context, kind))
   }
 
   override fun onDetachedFromWindow() {

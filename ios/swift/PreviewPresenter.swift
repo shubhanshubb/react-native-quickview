@@ -5,10 +5,13 @@ final class PreviewItem: NSObject, QLPreviewItem {
   /// Shown for files that can't be loaded. QuickLook has no error page of its
   /// own for these: it goes black, and swiping stops working.
   static var unavailable: URL {
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent("quickview-unavailable.txt")
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(unavailableName)
     try? Data("This file could not be loaded.".utf8).write(to: file)
     return file
   }
+
+  private static let unavailableName = "quickview-unavailable.txt"
+  var isUnavailable: Bool { previewItemURL?.lastPathComponent == Self.unavailableName }
 
   /// Nil while it is downloading. QuickLook shows a spinner for that.
   var previewItemURL: URL?
@@ -55,6 +58,8 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
   /// What QuickLook got for each item, because it asks for the next ones early.
   private var served = [Int: URL?]()
   private var pendingRefresh: DispatchWorkItem?
+  /// Files that were looked at, so that the user is only told once.
+  private var checked = Set<URL>()
   private weak var preview: QLPreviewController?
   private weak var strip: ThumbnailStrip?
   private var barTimer: Timer?
@@ -108,10 +113,27 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
       presenter?.refreshWhenSettled()
       presenter?.strip?.select(next)
       presenter?.grid?.reveal(next)
+      presenter?.checkCurrent()
       onIndexChange(next)
     }
     if thumbnails { presenter.addStrip(to: preview, selected: index) }
-    controller.present(preview, animated: true, completion: onPresented)
+    controller.present(preview, animated: true) { [weak presenter] in
+      presenter?.checkCurrent()
+      onPresented()
+    }
+  }
+
+  private func checkCurrent() {
+    guard let index = preview?.currentPreviewItemIndex, items.indices.contains(index),
+      let file = items[index].previewItemURL, checked.insert(file).inserted
+    else { return }
+    DamagedFile.check(file) { [weak self] in
+      guard let self, self.preview?.currentPreviewItemIndex == index else {
+        self?.checked.remove(file)
+        return
+      }
+      Toast.show(DamagedFile.message)
+    }
   }
 
   static func add(_ items: [PreviewItem], id: String) {
@@ -127,6 +149,7 @@ final class PreviewPresenter: NSObject, QLPreviewControllerDataSource, QLPreview
     presenter.items[index].previewItemURL = file
     presenter.strip?.update(index)
     presenter.refreshWhenSettled()
+    if presenter.preview?.currentPreviewItemIndex == index { presenter.checkCurrent() }
   }
 
   private func addStrip(to preview: QLPreviewController, selected: Int) {

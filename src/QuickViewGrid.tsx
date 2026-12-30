@@ -7,7 +7,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { download, isRemote, open as openFile, openMany, unzip } from './api';
+import {
+  download,
+  isRemote,
+  open as openFile,
+  openMany,
+  unzipAsking,
+} from './api';
 import { toQuickViewError, type QuickViewError } from './errors';
 import {
   baseName,
@@ -64,7 +70,7 @@ export type QuickViewGridProps = Pick<
      * - 'list': rows with a small image, the title and the subtitle.
      */
     layout?: 'grid' | 'mosaic' | 'list';
-    /** From 1 to 8. Default: 3. */
+    /** From 1 to 15. Default: 3. */
     columns?: number;
     /** Default: 'square'. */
     tileShape?: 'square' | 'rounded' | 'circle';
@@ -374,7 +380,10 @@ export function QuickViewGrid(props: QuickViewGridProps) {
             onProgress: onDownloadProgress,
           })
         : file.uri;
-      setFolder({ title, index, entries: await unzip({ uri }) });
+      const entries = await unzipAsking(uri, title);
+      if (entries) {
+        setFolder({ title, index, entries });
+      }
     } finally {
       setUnpacking(false);
     }

@@ -15,7 +15,7 @@ enum Thumbnails {
       completion(.success(output))
       return
     }
-    if isCutOff(file) {
+    if DamagedFile.isCutOff(file) {
       completion(.failure(QuickviewError(.unsupported, "\(file.lastPathComponent) is damaged")))
       return
     }
@@ -40,17 +40,6 @@ enum Thumbnails {
         completion(.failure(QuickviewError(.io, error.localizedDescription)))
       }
     }
-  }
-
-  /// The system draws the missing part of a PNG in black.
-  private static func isCutOff(_ file: URL) -> Bool {
-    guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
-    defer { try? handle.close() }
-    guard (try? handle.read(upToCount: 4)) == Data([0x89, 0x50, 0x4E, 0x47]),
-      let size = try? handle.seekToEnd()
-    else { return false }
-    try? handle.seek(toOffset: size > 1024 ? size - 1024 : 0)
-    return (try? handle.readToEnd())?.range(of: Data("IEND".utf8)) == nil
   }
 
   /// Looks at the content only, for photos that are named as another type.

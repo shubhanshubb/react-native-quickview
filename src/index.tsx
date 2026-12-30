@@ -53,6 +53,7 @@ export type { MenuAction, MenuFile, MenuItem } from './menu';
 export { QuickViewError, type QuickViewErrorCode } from './errors';
 export type {
   CanPreviewOptions,
+  ClipboardContentOptions,
   CopyOptions,
   DownloadOptions,
   DownloadProgress,

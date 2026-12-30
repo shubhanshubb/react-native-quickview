@@ -5,6 +5,16 @@ enum Clipboard {
   /// Only counts the items. Reading them is what makes iOS ask for permission.
   static var hasContent: Bool { UIPasteboard.general.numberOfItems > 0 }
 
+  private static let seenKey = "react-native-quickview.clipboard"
+
+  /// True once for everything that is copied. Doesn't read it either.
+  static func hasNewContent() -> Bool {
+    let count = UIPasteboard.general.changeCount
+    guard hasContent, UserDefaults.standard.object(forKey: seenKey) as? Int != count else { return false }
+    UserDefaults.standard.set(count, forKey: seenKey)
+    return true
+  }
+
   /// Returns a web link as it is. Anything else is copied into our cache and
   /// returned as a file:// URI.
   ///
@@ -53,6 +63,8 @@ enum Clipboard {
     }
     provider.suggestedName = file.deletingPathExtension().lastPathComponent
     UIPasteboard.general.itemProviders = [provider]
+    // The user knows about this one.
+    UserDefaults.standard.set(UIPasteboard.general.changeCount, forKey: seenKey)
   }
 
   /// The type to save as a file, or nil if this is ordinary copied text or a link.

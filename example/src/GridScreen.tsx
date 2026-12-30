@@ -43,11 +43,15 @@ const SAMPLES: GridFile[] = [
   { uri: `${SERVER}/tone.wav` },
   { uri: `${SERVER}/table.csv` },
   { uri: `${SERVER}/letter.docx` },
+  { uri: `${SERVER}/guide.docx` },
   { uri: `${SERVER}/data.json`, subtitle: 'With its own subtitle' },
   { uri: `${SERVER}/photos.zip` },
   { uri: 'https://shubhanshubb.dev' },
   { uri: 'https://reactnative.dev' },
   { uri: 'https://github.com/shubhanshubb/react-native-quickview' },
+  // The password is "quickview".
+  { uri: `${SERVER}/locked.zip` },
+  { uri: `${SERVER}/locked.pdf` },
   // Broken on purpose.
   { uri: `${SERVER}/damaged.zip` },
   { uri: `${SERVER}/damaged.pdf` },

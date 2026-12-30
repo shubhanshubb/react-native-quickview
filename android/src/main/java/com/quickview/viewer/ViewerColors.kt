@@ -12,8 +12,9 @@ data class ViewerColors(val background: Int, val ink: Int, val muted: Int) {
       val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
         Configuration.UI_MODE_NIGHT_YES
       val onBlack = kind == null || kind == ViewerKind.IMAGE || kind == ViewerKind.MEDIA
-      // Many SVGs are black drawings without a background.
-      val onWhite = kind == ViewerKind.SVG
+      // Many SVGs are black drawings without a background, and the colors in
+      // a document are chosen for paper.
+      val onWhite = kind == ViewerKind.SVG || kind == ViewerKind.DOC
       val dark = (night || onBlack) && !onWhite
       return ViewerColors(
         background = when {

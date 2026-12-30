@@ -27,6 +27,7 @@ export default {
   save: jest.fn(),
   copy: jest.fn(),
   unzip: jest.fn(),
+  askPassword: jest.fn(),
   showToast: jest.fn(),
   clearCache: jest.fn(),
   getCacheSize: jest.fn(),

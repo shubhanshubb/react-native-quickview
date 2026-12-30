@@ -154,7 +154,8 @@ class DownloaderTest {
     assertEquals(ViewerKind.IMAGE, FileTypes.viewerFor("heic", 28))
     assertEquals(ViewerKind.MEDIA, FileTypes.viewerFor("mp4", 24))
     assertEquals(ViewerKind.SVG, FileTypes.viewerFor("svg", 24))
-    assertNull(FileTypes.viewerFor("docx", 36))
+    assertEquals(ViewerKind.DOC, FileTypes.viewerFor("docx", 36))
+    assertNull(FileTypes.viewerFor("doc", 36))
     assertFalse(FileTypes.viewerFor("rtf", 36) == ViewerKind.TEXT)
   }
 }

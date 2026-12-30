@@ -99,12 +99,19 @@ export interface Spec extends TurboModule {
   save(uri: string): Promise<boolean>;
   copy(uri: string): Promise<void>;
   /** Every file in a ZIP, unpacked into the cache. */
-  unzip(uri: string): Promise<Array<NativeZipEntry>>;
+  unzip(uri: string, password: string | null): Promise<Array<NativeZipEntry>>;
+  /** Null if the user cancels. */
+  askPassword(
+    title: string,
+    message: string,
+    confirm: string,
+    cancel: string
+  ): Promise<string | null>;
   showToast(message: string): void;
   clearCache(): Promise<void>;
   /** Bytes. */
   getCacheSize(): Promise<number>;
-  hasClipboardContent(): Promise<boolean>;
+  hasClipboardContent(onlyNew: boolean): Promise<boolean>;
   /** A file:// URI, an http(s) link, or null when there is nothing to show. */
   readClipboard(): Promise<string | null>;
   /** Resolves to an empty array if the user cancels. */

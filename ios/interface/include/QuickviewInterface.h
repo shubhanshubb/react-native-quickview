@@ -53,8 +53,9 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
                   resolve:(QuickviewResolve)resolve
                    reject:(QuickviewReject)reject NS_SWIFT_NAME(canPreview(uri:mimeType:resolve:reject:));
 
-- (void)hasClipboardContentWithResolve:(QuickviewResolve)resolve
-                                reject:(QuickviewReject)reject NS_SWIFT_NAME(hasClipboardContent(resolve:reject:));
+- (void)hasClipboardContentOnlyNew:(BOOL)onlyNew
+                           resolve:(QuickviewResolve)resolve
+                            reject:(QuickviewReject)reject NS_SWIFT_NAME(hasClipboardContent(onlyNew:resolve:reject:));
 
 - (void)readClipboardWithResolve:(QuickviewResolve)resolve
                           reject:(QuickviewReject)reject NS_SWIFT_NAME(readClipboard(resolve:reject:));
@@ -104,8 +105,18 @@ typedef void (^QuickviewReject)(NSString *code, NSString *message);
 
 /// Resolves to an array of NativeZipEntry from NativeQuickview.ts.
 - (void)unzipWithUri:(NSString *)uri
+            password:(nullable NSString *)password
              resolve:(QuickviewResolve)resolve
-              reject:(QuickviewReject)reject NS_SWIFT_NAME(unzip(uri:resolve:reject:));
+              reject:(QuickviewReject)reject NS_SWIFT_NAME(unzip(uri:password:resolve:reject:));
+
+/// Resolves to nil if the user cancels.
+- (void)askPasswordWithTitle:(NSString *)title
+                     message:(NSString *)message
+                     confirm:(NSString *)confirm
+                      cancel:(NSString *)cancel
+                     resolve:(QuickviewResolve)resolve
+                      reject:(QuickviewReject)reject
+    NS_SWIFT_NAME(askPassword(title:message:confirm:cancel:resolve:reject:));
 
 - (void)showToast:(NSString *)message NS_SWIFT_NAME(showToast(_:));
 

@@ -5,6 +5,7 @@ const MESSAGES: Partial<Record<QuickViewErrorCode, string>> = {
   E_FILE_NOT_FOUND: "This file isn't there anymore.",
   E_HTTP: 'This file could not be downloaded.',
   E_NETWORK: 'Check your internet connection and try again.',
+  E_PASSWORD: 'This file is protected with a password.',
   E_UNSUPPORTED: "This type of file can't be opened here.",
   E_TOO_LARGE: 'This file is too large.',
 };

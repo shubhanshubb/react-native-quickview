@@ -7,6 +7,7 @@ const CODES = [
   'E_IO',
   'E_NETWORK',
   'E_NO_VIEW_CONTROLLER',
+  'E_PASSWORD',
   'E_PERMISSION',
   'E_TOO_LARGE',
   'E_UNSUPPORTED',

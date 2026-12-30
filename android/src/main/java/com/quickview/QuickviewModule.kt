@@ -288,10 +288,16 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     promise.resolve(null)
   }
 
-  override fun unzip(uri: String, promise: Promise) = downloads.execute {
+  override fun askPassword(title: String, message: String, confirm: String, cancel: String, promise: Promise) =
+    onMain(promise) {
+      val activity = context.currentActivity ?: throw noActivity()
+      PasswordPrompt.show(activity, title, message, confirm, cancel) { promise.resolve(it) }
+    }
+
+  override fun unzip(uri: String, password: String?, promise: Promise) = downloads.execute {
     runCatching {
       val files = Arguments.createArray()
-      ZipFolder.list(ZipFolder(LocalFiles.cacheRoot(context)).unpack(localFile(uri))).forEach { (path, file) ->
+      ZipFolder.list(ZipFolder(LocalFiles.cacheRoot(context)).unpack(localFile(uri), password)).forEach { (path, file) ->
         files.pushMap(Arguments.createMap().apply {
           putString("uri", Uri.fromFile(file).toString())
           putString("path", path)
@@ -321,8 +327,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     promise.resolve(files.sumOf { it.length() }.toDouble())
   }
 
-  override fun hasClipboardContent(promise: Promise) = onMain(promise) {
-    promise.resolve(clipboard.hasContent())
+  override fun hasClipboardContent(onlyNew: Boolean, promise: Promise) = onMain(promise) {
+    promise.resolve(if (onlyNew) clipboard.hasNewContent() else clipboard.hasContent())
   }
 
   override fun readClipboard(promise: Promise) = inBackground(promise) {

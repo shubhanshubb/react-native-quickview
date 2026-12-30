@@ -197,10 +197,23 @@ import QuickviewInterface
     }
   }
 
-  public func unzip(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+  public func askPassword(
+    title: String, message: String, confirm: String, cancel: String,
+    resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      PasswordPrompt.show(
+        title: title, message: message, confirm: confirm, cancel: cancel, from: try Self.topViewController(),
+        completion: { resolve($0) })
+    }
+  }
+
+  public func unzip(
+    uri: String, password: String?, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
-        resolve(ZipFolder.list(try ZipFolder.unpack(try LocalFile.existing(uri))))
+        resolve(ZipFolder.list(try ZipFolder.unpack(try LocalFile.existing(uri), password: password)))
       } catch let error as QuickviewError {
         reject(error.code.rawValue, error.message)
       } catch {
@@ -213,8 +226,10 @@ import QuickviewInterface
     DispatchQueue.main.async { Toast.show(message) }
   }
 
-  public func hasClipboardContent(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
-    onMain(reject) { resolve(Clipboard.hasContent) }
+  public func hasClipboardContent(
+    onlyNew: Bool, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) { resolve(onlyNew ? Clipboard.hasNewContent() : Clipboard.hasContent) }
   }
 
   public func readClipboard(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {

@@ -1,4 +1,5 @@
 import UIKit
+import UniformTypeIdentifiers
 
 /// Loads the images for a grid, and keeps recent ones in memory.
 final class GridImages {
@@ -63,9 +64,17 @@ final class GridImages {
     return load
   }
 
+  /// QuickLook draws these on a white page, and the part that fits in a tile is
+  /// often empty. Their icon says more.
+  private func isPage(_ file: URL) -> Bool {
+    guard let type = UTType(filenameExtension: file.pathExtension), !type.conforms(to: .image) else { return false }
+    return type.conforms(to: .text) || type.conforms(to: .spreadsheet) || type.conforms(to: .presentation)
+      || ["doc", "docx", "pages"].contains(file.pathExtension.lowercased())
+  }
+
   private func thumbnail(of file: URL?, side: CGFloat, load: Load, finish: @escaping (UIImage?) -> Void) {
     guard !load.isCancelled else { return }
-    guard let file else { return finish(nil) }
+    guard let file, !isPage(file) else { return finish(nil) }
     // It has to cover the tile, and wide photos are fitted by their width.
     Thumbnails.create(for: file, size: CGSize(width: side * 1.5, height: side * 1.5)) { result in
       let image = (try? result.get()).flatMap { UIImage(contentsOfFile: $0.path) }
