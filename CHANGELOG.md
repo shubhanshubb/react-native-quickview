@@ -36,7 +36,6 @@ Then run `pod install` or `npx react-native spm update`, and rebuild the app.
 
 - To let users save photos on iOS, add `NSPhotoLibraryAddUsageDescription` to `Info.plist`
 - iOS: a photo closes with its close button, not by pulling it down
-- Not tested on a real Android phone yet. If you try it on one, please [tell us how it went](https://github.com/shubhanshubb/react-native-quickview/issues)
 
 The README is much shorter now. Every option is in the [guide](https://github.com/shubhanshubb/react-native-quickview/blob/main/docs/guide.md).
 

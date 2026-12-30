@@ -149,7 +149,7 @@ About 70 types on each platform: PDF, images, video, audio, text and code.
 
 ## Tested on
 
-An iPhone 17 Pro, iPhone simulators, and an Android 16 emulator. **Not on a real Android phone yet.** If you try it on one, please [tell us how it went](https://github.com/shubhanshubb/react-native-quickview/issues).
+An iPhone 17 Pro, iPhone simulators and an Android 16 emulator. Found a problem? Please [tell us](https://github.com/shubhanshubb/react-native-quickview/issues).
 
 ## Contributing
 
