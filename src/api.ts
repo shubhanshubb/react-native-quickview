@@ -1,24 +1,61 @@
+import { AppRegistry, Platform } from 'react-native';
 import Native from './NativeQuickview';
 import { QuickViewError, toQuickViewError } from './errors';
+import { baseName, extensionOf, kindOf } from './fileKind';
+import { showError } from './toast';
+import { followViewerMenu, viewerMenu } from './viewerMenu';
 import type {
+  ClipboardContentOptions,
   CanPreviewOptions,
+  CopyOptions,
   DownloadOptions,
+  GalleryFile,
   OpenClipboardOptions,
   OpenGalleryOptions,
   OpenOptions,
   PickedFile,
   PickOptions,
+  SaveOptions,
   ShareOptions,
   ThumbnailOptions,
+  UnzipOptions,
+  ZipEntry,
 } from './types';
+
+if (Platform.OS === 'android') {
+  // Runs for as long as the viewer is visible. AppTimers.kt starts and ends it.
+  AppRegistry.registerHeadlessTask(
+    'QuickviewTimers',
+    () => () => new Promise(() => {})
+  );
+}
 
 let nextId = 0;
 const createId = () => String(++nextId);
 
 export const isRemote = (uri: string) => /^https?:\/\//i.test(uri);
 
+/** Of remote files, only videos can be read without downloading them. */
+export const canMakeThumbnail = (uri: string) =>
+  !isRemote(uri) || kindOf(baseName(uri)) === 'video';
+
 const cancelled = () =>
   new QuickViewError('E_CANCELLED', 'The download was cancelled.');
+
+async function reporting(
+  showErrors = true,
+  work: () => Promise<void>
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    const known = toQuickViewError(error);
+    if (showErrors) {
+      showError(known);
+    }
+    throw known;
+  }
+}
 
 /** Resolves to null if `skipWebPages` is set and the link is a web page. */
 export async function fetchFile(
@@ -82,6 +119,13 @@ export async function download(options: DownloadOptions): Promise<string> {
  * the system's in-app browser.
  */
 export async function open(options: OpenOptions): Promise<void> {
+  return reporting(options.showErrors, () => openOne(options));
+}
+
+/** Files opened in another app never report that they were closed. */
+let stopLast: (() => void) | undefined;
+
+async function openOne(options: OpenOptions): Promise<void> {
   const { uri, fileName, onClose, onDownloadProgress, downloadOptions } =
     options;
   const localUri = isRemote(uri)
@@ -102,14 +146,23 @@ export async function open(options: OpenOptions): Promise<void> {
   }
 
   const id = createId();
-  const subscription = onClose
-    ? Native.onClose((event) => {
-        if (event.id === id) {
-          subscription?.remove();
-          onClose();
-        }
-      })
-    : null;
+  const menu = followViewerMenu(
+    id,
+    options,
+    (item) => options.onMenuItemPress?.(item),
+    (action) => options.onMenuActionComplete?.(action)
+  );
+  const subscription = Native.onClose((event) => {
+    if (event.id === id) {
+      stop();
+      onClose?.();
+      menu.closed();
+    }
+  });
+  const stop = () => {
+    menu.remove();
+    subscription.remove();
+  };
 
   const externalApp = options.externalApp ?? 'ask';
   try {
@@ -124,12 +177,25 @@ export async function open(options: OpenOptions): Promise<void> {
         caption: options.caption,
         externalApp,
         sourceRect: options.sourceRect,
+        viewerMenu: viewerMenu(options),
       });
     }
+    // Only one can be open at a time.
+    stopLast?.();
+    stopLast = stop;
   } catch (error) {
-    subscription?.remove();
+    stop();
     throw toQuickViewError(error);
   }
+}
+
+function describe({ uri, fileName, thumbnail }: GalleryFile) {
+  const name = fileName ?? baseName(uri);
+  const isImage = !isRemote(uri) || kindOf(name) === 'image';
+  return {
+    image: thumbnail ?? (isImage ? uri : ''),
+    label: extensionOf(name).toUpperCase(),
+  };
 }
 
 /**
@@ -137,7 +203,35 @@ export async function open(options: OpenOptions): Promise<void> {
  * is on screen. The others are downloaded when the user gets near them.
  */
 export async function openGallery(options: OpenGalleryOptions): Promise<void> {
-  const { files, index = 0, downloadOptions, onError } = options;
+  return reporting(options.showErrors, () => openMany(options));
+}
+
+const toNativeFile = (file: GalleryFile) => ({
+  uri: file.uri,
+  title: file.title ?? file.fileName,
+  subtitle: file.subtitle,
+  caption: file.caption,
+  ...describe(file),
+});
+
+/** How many files before the end more of them are asked for. */
+const NEAR_END = 4;
+
+/** For QuickViewGrid, whose files come from the props of the app. */
+export type GalleryLink = {
+  onNearEnd: () => void;
+  onStart: (gallery: {
+    append: (files: GalleryFile[]) => void;
+    checkEnd: () => void;
+  }) => void;
+};
+
+export async function openMany(
+  options: OpenGalleryOptions,
+  link?: GalleryLink
+): Promise<void> {
+  const { index = 0, downloadOptions, onError, onEndReached } = options;
+  const files = [...options.files];
   const first = files[index];
   if (!first) {
     throw new QuickViewError(
@@ -189,14 +283,66 @@ export async function openGallery(options: OpenGalleryOptions): Promise<void> {
   const loadAround = (position: number) =>
     [position, position + 1, position - 1].forEach(load);
 
+  let current = index;
+  let isAsking = false;
+  let hasMore = true;
+  const append = (more: GalleryFile[]) => {
+    if (more.length > 0 && !controller.signal.aborted) {
+      files.push(...more);
+      Native.addGalleryFiles(id, more.map(toNativeFile));
+      loadAround(current);
+    }
+  };
+  const checkEnd = async (): Promise<void> => {
+    if (controller.signal.aborted || files.length - current > NEAR_END) {
+      return;
+    }
+    if (link) {
+      link.onNearEnd();
+      return;
+    }
+    if (!onEndReached || isAsking || !hasMore) {
+      return;
+    }
+    isAsking = true;
+    let added = false;
+    try {
+      const more = await onEndReached();
+      hasMore = more.length > 0;
+      added = hasMore;
+      append(more);
+    } catch (error) {
+      // Asks again when the user moves to another file.
+      if (!controller.signal.aborted && (options.showErrors ?? true)) {
+        showError(toQuickViewError(error));
+      }
+    } finally {
+      isAsking = false;
+    }
+    if (added) {
+      await checkEnd();
+    }
+  };
+
   const firstUri = isRemote(first.uri)
     ? await fetchAt(index, options.onDownloadProgress)
     : first.uri;
 
+  const menu = followViewerMenu(
+    id,
+    options,
+    (item, position) =>
+      options.onMenuItemPress?.(item, files[position]!, position),
+    (action, position) =>
+      options.onMenuActionComplete?.(action, files[position]!, position)
+  );
   const subscriptions = [
+    menu,
     Native.onIndexChange((event) => {
       if (event.id === id) {
-        loadAround(event.index);
+        current = event.index;
+        loadAround(current);
+        checkEnd();
         options.onIndexChange?.(event.index);
       }
     }),
@@ -204,6 +350,7 @@ export async function openGallery(options: OpenGalleryOptions): Promise<void> {
       if (event.id === id) {
         stop();
         options.onClose?.();
+        menu.closed();
       }
     }),
   ];
@@ -216,19 +363,21 @@ export async function openGallery(options: OpenGalleryOptions): Promise<void> {
     await Native.openGallery(
       id,
       files.map((file, position) => ({
-        uri: position === index ? firstUri : file.uri,
-        title: file.title ?? file.fileName,
-        subtitle: file.subtitle,
-        caption: file.caption,
+        ...toNativeFile(file),
+        ...(position === index && { uri: firstUri }),
       })),
       index,
-      options.sourceRect ?? null
+      options.sourceRect ?? null,
+      files.length > 1 && (options.showThumbnails ?? true),
+      viewerMenu(options)
     );
   } catch (error) {
     stop();
     throw toQuickViewError(error);
   }
   loadAround(index);
+  link?.onStart({ append, checkEnd });
+  checkEnd();
 }
 
 /** Whether this file type can be previewed inside the app. */
@@ -256,14 +405,95 @@ export async function share(options: ShareOptions): Promise<boolean> {
 }
 
 /**
+ * Saves a file to the device. On iOS, photos and videos go to Photos, and the
+ * user chooses a folder for other files. On Android, they go to Pictures,
+ * Movies, Music or Downloads. Resolves to false if the user cancels.
+ */
+export async function save(options: SaveOptions): Promise<boolean> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'save() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    return await Native.save(options.uri);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/** Copies a file, so that it can be pasted in another app. */
+export async function copy(options: CopyOptions): Promise<void> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'copy() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    await Native.copy(options.uri);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/** Unpacks a ZIP into the cache, and returns every file in it. */
+export async function unzip(options: UnzipOptions): Promise<ZipEntry[]> {
+  if (isRemote(options.uri)) {
+    throw new QuickViewError(
+      'E_INVALID_URI',
+      'unzip() needs a local file. Call download() first.'
+    );
+  }
+  try {
+    return await Native.unzip(options.uri, options.password ?? null);
+  } catch (error) {
+    throw toQuickViewError(error);
+  }
+}
+
+/** Asks for the password as often as needed. Null if the user cancels. */
+export async function unzipAsking(
+  uri: string,
+  name: string
+): Promise<ZipEntry[] | null> {
+  let password: string | undefined;
+  for (;;) {
+    try {
+      return await unzip({ uri, password });
+    } catch (error) {
+      if (toQuickViewError(error).code !== 'E_PASSWORD') {
+        throw error;
+      }
+    }
+    const message =
+      password === undefined
+        ? `${name} is protected.`
+        : "That password didn't work. Try again.";
+    const answer = await Native.askPassword(
+      'Password',
+      message,
+      'Open',
+      'Cancel'
+    );
+    // Cancelled. An empty answer from iOS arrives as undefined, not null.
+    if (answer == null) {
+      return null;
+    }
+    password = answer;
+  }
+}
+
+/**
  * Creates a small image of a file and returns its file:// URI. Rejects with
  * E_UNSUPPORTED for files that have none, so show an icon for those.
  */
 export async function getThumbnail(options: ThumbnailOptions): Promise<string> {
-  if (isRemote(options.uri)) {
+  if (!canMakeThumbnail(options.uri)) {
     throw new QuickViewError(
       'E_INVALID_URI',
-      'getThumbnail() needs a local file. Call download() first.'
+      'getThumbnail() needs a local file or the URL of a video. Call download() first.'
     );
   }
   try {
@@ -278,9 +508,11 @@ export async function getThumbnail(options: ThumbnailOptions): Promise<string> {
 }
 
 /** Whether something was copied. Doesn't read it, so no permission prompt. */
-export async function hasClipboardContent(): Promise<boolean> {
+export async function hasClipboardContent({
+  onlyNew = false,
+}: ClipboardContentOptions = {}): Promise<boolean> {
   try {
-    return await Native.hasClipboardContent();
+    return await Native.hasClipboardContent(onlyNew);
   } catch (error) {
     throw toQuickViewError(error);
   }

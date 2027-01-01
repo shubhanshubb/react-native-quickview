@@ -7,8 +7,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { SourceRect } from 'react-native-quickview';
+import {
+  QuickViewMenu,
+  type MenuAction,
+  type QuickViewError,
+  type SourceRect,
+} from 'react-native-quickview';
 import { measure } from './measure';
+import { SERVER } from './server';
 import { useTheme } from './theme';
 
 /** Each one is drawn in the SVG next to it, and exported at 1x, 2x and 3x. */
@@ -37,41 +43,57 @@ type Props = {
   busy: boolean;
   disabled: boolean;
   onPress: (sourceRect: SourceRect) => void;
+  onMenuAction: (action: MenuAction) => void;
+  onMenuError: (error: QuickViewError) => void;
 };
 
-export function FileTile({ file, busy, disabled, onPress }: Props) {
+export function FileTile({
+  file,
+  busy,
+  disabled,
+  onPress,
+  onMenuAction,
+  onMenuError,
+}: Props) {
   const theme = useTheme();
   const page = useRef<ComponentRef<typeof View>>(null);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Open ${file.name}`}
-      accessibilityState={{ busy, disabled }}
-      disabled={disabled}
-      onPress={async () => onPress(await measure(page, 6))}
-      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+    <QuickViewMenu
+      style={styles.tile}
+      file={{ uri: `${SERVER}/${file.path}`, fileName: file.name }}
+      onMenuActionComplete={onMenuAction}
+      onError={onMenuError}
     >
-      <View ref={page} style={styles.page}>
-        <Image source={ICONS[file.icon]} style={styles.icon} />
-        {busy && (
-          <View style={styles.busy}>
-            <ActivityIndicator color="#14202B" />
-          </View>
-        )}
-      </View>
-      <Text numberOfLines={1} style={[styles.name, { color: theme.ink }]}>
-        {file.name}
-      </Text>
-      <Text numberOfLines={1} style={[styles.detail, { color: theme.muted }]}>
-        {file.detail}
-      </Text>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${file.name}`}
+        accessibilityState={{ busy, disabled }}
+        disabled={disabled}
+        onPress={async () => onPress(await measure(page, 6))}
+        style={({ pressed }) => [styles.press, pressed && styles.pressed]}
+      >
+        <View ref={page} style={styles.page}>
+          <Image source={ICONS[file.icon]} style={styles.icon} />
+          {busy && (
+            <View style={styles.busy}>
+              <ActivityIndicator color="#14202B" />
+            </View>
+          )}
+        </View>
+        <Text numberOfLines={1} style={[styles.name, { color: theme.ink }]}>
+          {file.name}
+        </Text>
+        <Text numberOfLines={1} style={[styles.detail, { color: theme.muted }]}>
+          {file.detail}
+        </Text>
+      </Pressable>
+    </QuickViewMenu>
   );
 }
 
 const styles = StyleSheet.create({
-  tile: {
-    width: '33.33%',
+  tile: { width: '33.33%' },
+  press: {
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 4,

@@ -5,9 +5,17 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.UUID
 
 object LocalFiles {
   fun cacheRoot(context: Context) = File(context.cacheDir, "react-native-quickview")
+
+  /** An empty folder in our cache, for files that keep their own name. */
+  fun newDirectory(context: Context, prefix: String): File {
+    val directory = File(cacheRoot(context), "$prefix-${UUID.randomUUID()}")
+    if (!directory.mkdirs()) throw QuickviewException(QuickviewException.IO, "Could not save the file.")
+    return directory
+  }
 
   /** Accepts a file:// URI or an absolute path. */
   fun existing(uri: String): File {

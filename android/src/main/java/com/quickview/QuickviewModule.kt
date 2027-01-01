@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -30,6 +31,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   private val filePicker = FilePicker(context, contentFiles)
   /** Set while a picker is open. Main thread only. */
   private var picking: Promise? = null
+  /** Set while the user chooses where to save a file. Main thread only. */
+  private var saving: Pair<File, Promise>? = null
   @Volatile private var invalidated = false
 
   init {
@@ -59,7 +62,9 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
       val session = PreviewSession(
         id, listOf(previewItem(options, file)), index = 0,
         onShown = { promise.resolve(null) },
-        onClosed = { emitClose(id) }
+        onClosed = { emitClose(id) },
+        menu = ViewerMenu(options.getMap("viewerMenu")!!),
+        onMenuSelect = { index, item, file -> emitMenuSelect(id, index, item, file) }
       )
       start(session, activity, options.optionalMap("sourceRect"))
       return
@@ -83,7 +88,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   }
 
   override fun openGallery(
-    id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, promise: Promise
+    id: String, files: ReadableArray, index: Double, sourceRect: ReadableMap?, thumbnails: Boolean,
+    viewerMenu: ReadableMap, promise: Promise
   ) {
     val first = index.toInt()
     val options = List(files.size()) { files.getMap(it)!! }
@@ -96,6 +102,9 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
         id, options.mapIndexed { position, item -> previewItem(item, file.takeIf { position == first }) }, first,
         onShown = { promise.resolve(null) },
         onClosed = { emitClose(id) },
+        menu = ViewerMenu(viewerMenu),
+        onMenuSelect = { position, item, chosen -> emitMenuSelect(id, position, item, chosen) },
+        showThumbnails = thumbnails,
         onIndexChange = {
           if (!invalidated) {
             emitOnIndexChange(Arguments.createMap().apply {
@@ -105,18 +114,30 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
           }
         }
       )
+      session.grid = GridView.takeOrigin(first, sourceRect)
       options.forEachIndexed { position, item ->
-        val uri = item.getString("uri")!!
-        // JavaScript downloads remote files, and passes them to setGalleryFile.
-        if (position != first && !uri.startsWith("http", ignoreCase = true)) {
-          if (ContentFiles.isContent(uri)) {
-            background.execute { setFile(session, position, uri) }
-          } else {
-            session.setFile(position, runCatching { localFile(uri) }.getOrNull())
-          }
-        }
+        if (position != first) loadLocal(session, position, item.getString("uri")!!)
       }
       start(session, activity, sourceRect)
+    }
+  }
+
+  override fun addGalleryFiles(id: String, files: ReadableArray) {
+    val options = List(files.size()) { files.getMap(it)!! }
+    UiThreadUtil.runOnUiThread {
+      val session = PreviewSession.current?.takeIf { it.id == id } ?: return@runOnUiThread
+      val first = session.add(options.map { previewItem(it, null) })
+      options.forEachIndexed { position, item -> loadLocal(session, first + position, item.getString("uri")!!) }
+    }
+  }
+
+  /** JavaScript downloads remote files, and passes them to setGalleryFile. */
+  private fun loadLocal(session: PreviewSession, position: Int, uri: String) {
+    if (uri.startsWith("http", ignoreCase = true)) return
+    if (ContentFiles.isContent(uri)) {
+      background.execute { setFile(session, position, uri) }
+    } else {
+      session.setFile(position, runCatching { localFile(uri) }.getOrNull())
     }
   }
 
@@ -138,17 +159,30 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     title = options.optionalString("title")?.ifEmpty { null },
     subtitle = options.optionalString("subtitle")?.ifEmpty { null },
     caption = options.optionalString("caption")?.ifEmpty { null },
-    file = file
+    file = file,
+    image = options.optionalString("image").orEmpty(),
+    label = options.optionalString("label").orEmpty()
   )
 
   private fun start(session: PreviewSession, activity: Activity, sourceRect: ReadableMap?) {
     PreviewSession.current = session
+    session.onVisibleChange = AppTimers(context)::keepRunning
     try {
       activity.startActivity(QuickviewActivity.intent(activity, sourceRect))
     } catch (error: RuntimeException) {
       PreviewSession.current = null
       throw error
     }
+  }
+
+  private fun emitMenuSelect(id: String, index: Int, item: String, file: File?) {
+    if (invalidated) return
+    emitOnViewerMenuSelect(Arguments.createMap().apply {
+      putString("id", id)
+      putInt("index", index)
+      putString("item", item)
+      putString("uri", file?.let { Uri.fromFile(it).toString() }.orEmpty())
+    })
   }
 
   private fun emitClose(id: String) {
@@ -234,6 +268,66 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     promise.resolve(true)
   }
 
+  override fun save(uri: String, promise: Promise) = withFile(uri, promise) { file ->
+    if (Build.VERSION.SDK_INT >= 29) {
+      inBackground(promise) {
+        SaveToDevice.save(context, file)
+        promise.resolve(true)
+      }
+      return@withFile
+    }
+    if (saving != null) throw QuickviewException(QuickviewException.BUSY, "Another file is being saved.")
+    val activity = context.currentActivity ?: throw noActivity()
+    try {
+      activity.startActivityForResult(SaveToDevice.chooseDestination(file), SaveToDevice.REQUEST_CODE)
+    } catch (error: ActivityNotFoundException) {
+      throw FilePicker.noPicker(error)
+    }
+    saving = file to promise
+  }
+
+  private fun finishSaving(resultCode: Int, data: Intent?) {
+    val (file, promise) = saving ?: return
+    saving = null
+    val destination = data?.data?.takeIf { resultCode == Activity.RESULT_OK && it.scheme == "content" }
+    if (destination == null) return promise.resolve(false)
+    inBackground(promise) {
+      SaveToDevice.copy(context, file, destination)
+      promise.resolve(true)
+    }
+  }
+
+  override fun copy(uri: String, promise: Promise) = withFile(uri, promise) { file ->
+    clipboard.write(file)
+    promise.resolve(null)
+  }
+
+  override fun askPassword(title: String, message: String, confirm: String, cancel: String, promise: Promise) =
+    onMain(promise) {
+      val activity = context.currentActivity ?: throw noActivity()
+      PasswordPrompt.show(activity, title, message, confirm, cancel) { promise.resolve(it) }
+    }
+
+  override fun unzip(uri: String, password: String?, promise: Promise) = downloads.execute {
+    runCatching {
+      val files = Arguments.createArray()
+      ZipFolder.list(ZipFolder(LocalFiles.cacheRoot(context)).unpack(localFile(uri), password)).forEach { (path, file) ->
+        files.pushMap(Arguments.createMap().apply {
+          putString("uri", Uri.fromFile(file).toString())
+          putString("path", path)
+          putDouble("size", file.length().toDouble())
+        })
+      }
+      promise.resolve(files)
+    }.onFailure { reject(promise, it) }
+  }
+
+  override fun showToast(message: String) {
+    UiThreadUtil.runOnUiThread {
+      if (!invalidated && message.isNotEmpty()) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+  }
+
   override fun clearCache(promise: Promise) = inBackground(promise) {
     val root = LocalFiles.cacheRoot(context)
     if (root.exists() && !root.deleteRecursively()) {
@@ -247,8 +341,8 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     promise.resolve(files.sumOf { it.length() }.toDouble())
   }
 
-  override fun hasClipboardContent(promise: Promise) = onMain(promise) {
-    promise.resolve(clipboard.hasContent())
+  override fun hasClipboardContent(onlyNew: Boolean, promise: Promise) = onMain(promise) {
+    promise.resolve(if (onlyNew) clipboard.hasNewContent() else clipboard.hasContent())
   }
 
   override fun readClipboard(promise: Promise) = inBackground(promise) {
@@ -269,6 +363,7 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
     }
 
   override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode == SaveToDevice.REQUEST_CODE) return finishSaving(resultCode, data)
     if (requestCode != FilePicker.REQUEST_CODE) return
     val promise = picking ?: return
     picking = null
@@ -294,12 +389,13 @@ class QuickviewModule(private val context: ReactApplicationContext) : NativeQuic
   override fun getThumbnail(uri: String, width: Double, height: Double, promise: Promise) =
     inBackground(promise) {
       val density = context.resources.displayMetrics.density
-      val thumbnail: File = Thumbnails.create(
-        localFile(uri),
-        LocalFiles.cacheRoot(context),
-        (width * density).roundToInt().coerceIn(1, 2048),
-        (height * density).roundToInt().coerceIn(1, 2048)
-      )
+      val cache = LocalFiles.cacheRoot(context)
+      val maxWidth = (width * density).roundToInt().coerceIn(1, 2048)
+      val maxHeight = (height * density).roundToInt().coerceIn(1, 2048)
+      val isRemote = Uri.parse(uri).scheme?.lowercase() in setOf("http", "https")
+      val thumbnail: File =
+        if (isRemote) Thumbnails.createForRemoteVideo(uri, cache, maxWidth, maxHeight)
+        else Thumbnails.create(localFile(uri), cache, maxWidth, maxHeight)
       promise.resolve(Uri.fromFile(thumbnail).toString())
     }
 

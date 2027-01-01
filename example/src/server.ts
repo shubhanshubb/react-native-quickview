@@ -12,3 +12,6 @@ export const HAS_SAMPLE_SERVER = metroHost !== undefined;
 export const SERVER = metroHost
   ? `http://${metroHost}:8099`
   : 'https://raw.githubusercontent.com/shubhanshubb/react-native-quickview/main/example/samples';
+
+/** The author's own pictures. */
+export const PICTURES = 'https://shubhanshubb.dev/assets';

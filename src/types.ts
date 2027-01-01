@@ -1,3 +1,5 @@
+import type { MenuAction } from './menu';
+import type { ViewerMenuOptions } from './viewerMenu';
 import type { QuickViewError } from './errors';
 
 export type DownloadProgress = {
@@ -34,7 +36,16 @@ export type SourceRect = {
   borderRadius?: number;
 };
 
-export type OpenOptions = {
+export type OpenOptions = ViewerMenuOptions & {
+  /** One of `menuItems` was chosen while the file was open. */
+  onMenuItemPress?: (id: string) => void;
+  /** Share, Save or Copy has finished, and the user didn't cancel it. */
+  onMenuActionComplete?: (action: MenuAction) => void;
+  /**
+   * Shows a short message if it can't be opened, such as for a damaged file.
+   * The error is thrown either way. Default: true.
+   */
+  showErrors?: boolean;
   /**
    * A file:// URI, an absolute path, or an http(s) URL. A link to a web page
    * opens in the system's in-app browser, without your `headers`. Set
@@ -74,29 +85,61 @@ export type OpenOptions = {
 export type GalleryFile = Pick<
   OpenOptions,
   'uri' | 'fileName' | 'title' | 'subtitle' | 'caption'
->;
+> & {
+  /** A small image, local or remote. Photos and local files don't need one. */
+  thumbnail?: string;
+};
 
 export type OpenGalleryOptions = Pick<
   OpenOptions,
   'sourceRect' | 'onClose' | 'onDownloadProgress'
-> & {
-  files: GalleryFile[];
-  /** The file to open first. Default: 0. */
-  index?: number;
-  onIndexChange?: (index: number) => void;
-  /**
-   * Called when a remote file can't be downloaded while the gallery is open.
-   * It is tried again when the user swipes back to it.
-   */
-  onError?: (error: QuickViewError, index: number) => void;
-  /** Used for every remote file, so headers go to all of their servers. */
-  downloadOptions?: Pick<
-    DownloadOptions,
-    'headers' | 'timeout' | 'maxSize' | 'cacheFile'
-  >;
-};
+> &
+  ViewerMenuOptions & {
+    /** One of `menuItems` was chosen while this file was open. */
+    onMenuItemPress?: (id: string, file: GalleryFile, index: number) => void;
+    /** Share, Save or Copy has finished, and the user didn't cancel it. */
+    onMenuActionComplete?: (
+      action: MenuAction,
+      file: GalleryFile,
+      index: number
+    ) => void;
+    /**
+     * Shows a short message if it can't be opened, such as for a damaged file.
+     * The error is thrown either way. Default: true.
+     */
+    showErrors?: boolean;
+    files: GalleryFile[];
+    /** The file to open first. Default: 0. */
+    index?: number;
+    /** A row of small images to jump to any file. Default: true. */
+    showThumbnails?: boolean;
+    onIndexChange?: (index: number) => void;
+    /**
+     * Called a few files before the end. Return the next files, for example from
+     * your API, and they are added. Return an empty array if there are no more.
+     */
+    onEndReached?: () => Promise<GalleryFile[]>;
+    /**
+     * Called when a remote file can't be downloaded while the gallery is open.
+     * It is tried again when the user swipes back to it.
+     */
+    onError?: (error: QuickViewError, index: number) => void;
+    /** Used for every remote file, so headers go to all of their servers. */
+    downloadOptions?: Pick<
+      DownloadOptions,
+      'headers' | 'timeout' | 'maxSize' | 'cacheFile'
+    >;
+  };
 
 export type OpenClipboardOptions = Omit<OpenOptions, 'uri' | 'fileName'>;
+
+export type ClipboardContentOptions = {
+  /**
+   * `true` only once for everything that is copied, also after a restart. Use
+   * it to offer a preview without asking again and again. Default: false.
+   */
+  onlyNew?: boolean;
+};
 
 export type PickOptions = {
   /**
@@ -123,7 +166,7 @@ export type PickedFile = {
 };
 
 export type ThumbnailOptions = {
-  /** A local file. Download remote files first. */
+  /** A local file, or the URL of a video. Download other files first. */
   uri: string;
   /** Size to fit inside, in dp/points. */
   width: number;
@@ -136,6 +179,32 @@ export type CanPreviewOptions = {
 };
 
 export type ShareOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+};
+
+export type SaveOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+};
+
+export type UnzipOptions = {
+  /** A local file. Download remote files first. */
+  uri: string;
+  /** Rejects with E_PASSWORD if the ZIP needs one, or if this one is wrong. */
+  password?: string;
+};
+
+export type ZipEntry = {
+  /** A copy in the cache. clearCache() deletes it. */
+  uri: string;
+  /** Inside the ZIP, such as 'photos/beach.jpg'. */
+  path: string;
+  /** Bytes. */
+  size: number;
+};
+
+export type CopyOptions = {
   /** A local file. Download remote files first. */
   uri: string;
 };

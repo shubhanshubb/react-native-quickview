@@ -11,6 +11,8 @@ struct QuickviewError: Error {
     case io = "E_IO"
     case network = "E_NETWORK"
     case noViewController = "E_NO_VIEW_CONTROLLER"
+    case password = "E_PASSWORD"
+    case permission = "E_PERMISSION"
     case tooLarge = "E_TOO_LARGE"
     case unsupported = "E_UNSUPPORTED"
     /// Internal. Never reaches JS.

@@ -18,6 +18,8 @@ import QuickviewInterface
     uri: String,
     title: String?,
     sourceRect: CGRect,
+    viewerMenu: [String: Any],
+    onMenuSelect: @escaping (String, Int, String) -> Void,
     onClose: @escaping () -> Void,
     resolve: @escaping QuickviewResolve,
     reject: @escaping QuickviewReject
@@ -33,7 +35,9 @@ import QuickviewInterface
       PreviewPresenter.present(
         [PreviewItem(url: file, title: title)],
         sourceRect: sourceRect,
+        menu: ViewerMenu(viewerMenu),
         from: try Self.topViewController(),
+        onMenuSelect: onMenuSelect,
         onPresented: { resolve(nil) },
         onClose: onClose)
     }
@@ -44,6 +48,9 @@ import QuickviewInterface
     files: [[String: Any]],
     index: Int,
     sourceRect: CGRect,
+    thumbnails: Bool,
+    viewerMenu: [String: Any],
+    onMenuSelect: @escaping (String, Int, String) -> Void,
     onIndexChange: @escaping (Int) -> Void,
     onClose: @escaping () -> Void,
     resolve: @escaping QuickviewResolve,
@@ -57,22 +64,24 @@ import QuickviewInterface
       if PreviewPresenter.isPresenting || WebPagePresenter.isPresenting {
         throw QuickviewError(.busy, "A preview is already open.")
       }
-      let items = files.map { file in
-        let uri = file["uri"] as? String ?? ""
-        let isRemote = ["http", "https"].contains(URL(string: uri)?.scheme?.lowercased())
-        return PreviewItem(
-          url: isRemote ? nil : (try? LocalFile.existing(uri)) ?? PreviewItem.unavailable,
-          title: file["title"] as? String)
-      }
       PreviewPresenter.present(
-        items,
+        files.map(PreviewItem.init),
         id: id,
         index: index,
         sourceRect: sourceRect,
+        thumbnails: thumbnails,
+        menu: ViewerMenu(viewerMenu),
         from: try Self.topViewController(),
+        onMenuSelect: onMenuSelect,
         onIndexChange: onIndexChange,
         onPresented: { resolve(nil) },
         onClose: onClose)
+    }
+  }
+
+  public func addGalleryFiles(id: String, files: [[String: Any]]) {
+    DispatchQueue.main.async {
+      PreviewPresenter.add(files.map(PreviewItem.init), id: id)
     }
   }
 
@@ -178,8 +187,57 @@ import QuickviewInterface
     }
   }
 
-  public func hasClipboardContent(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
-    onMain(reject) { resolve(Clipboard.hasContent) }
+  public func save(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      FileSaver.save(try LocalFile.existing(uri), from: Self.topViewController) { result in
+        switch result {
+        case .success(let saved): resolve(saved)
+        case .failure(let error): reject(error.code.rawValue, error.message)
+        }
+      }
+    }
+  }
+
+  public func copy(uri: String, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
+    onMain(reject) {
+      try Clipboard.write(try LocalFile.existing(uri))
+      resolve(nil)
+    }
+  }
+
+  public func askPassword(
+    title: String, message: String, confirm: String, cancel: String,
+    resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) {
+      PasswordPrompt.show(
+        title: title, message: message, confirm: confirm, cancel: cancel, from: try Self.topViewController(),
+        completion: { resolve($0) })
+    }
+  }
+
+  public func unzip(
+    uri: String, password: String?, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        resolve(ZipFolder.list(try ZipFolder.unpack(try LocalFile.existing(uri), password: password)))
+      } catch let error as QuickviewError {
+        reject(error.code.rawValue, error.message)
+      } catch {
+        reject(QuickviewError.Code.io.rawValue, error.localizedDescription)
+      }
+    }
+  }
+
+  public func showToast(_ message: String) {
+    DispatchQueue.main.async { Toast.show(message) }
+  }
+
+  public func hasClipboardContent(
+    onlyNew: Bool, resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject
+  ) {
+    onMain(reject) { resolve(onlyNew ? Clipboard.hasNewContent() : Clipboard.hasContent) }
   }
 
   public func readClipboard(resolve: @escaping QuickviewResolve, reject: @escaping QuickviewReject) {
@@ -223,8 +281,13 @@ import QuickviewInterface
     reject: @escaping QuickviewReject
   ) {
     onMain(reject) {
-      Thumbnails.create(for: try LocalFile.existing(uri), size: size) { result in
+      let completion = { (result: Result<URL, QuickviewError>) -> Void in
         Self.settle(result.map(\.absoluteString), resolve, reject)
+      }
+      if let url = URL(string: uri), ["http", "https"].contains(url.scheme?.lowercased()) {
+        Thumbnails.create(forRemoteVideo: url, size: size, completion: completion)
+      } else {
+        Thumbnails.create(for: try LocalFile.existing(uri), size: size, completion: completion)
       }
     }
   }

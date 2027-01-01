@@ -62,6 +62,10 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl previewWithUri:options.uri()
                   title:options.title()
              sourceRect:rectFrom(options.sourceRect())
+             viewerMenu:(NSDictionary *)options.viewerMenu()
+           onMenuSelect:^(NSString *item, NSInteger current, NSString *uri) {
+                  [weakSelf emitOnViewerMenuSelect:@{@"id" : identifier, @"index" : @(current), @"item" : item, @"uri" : uri}];
+                }
                 onClose:^{
                   [weakSelf emitOnClose:@{@"id" : identifier}];
                 }
@@ -73,6 +77,8 @@ static CGRect rectFrom(id<NSObject> value)
               files:(NSArray *)files
               index:(double)index
          sourceRect:(NSDictionary *)sourceRect
+         thumbnails:(BOOL)thumbnails
+         viewerMenu:(NSDictionary *)viewerMenu
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject
 {
@@ -81,6 +87,11 @@ static CGRect rectFrom(id<NSObject> value)
       files:files
       index:(NSInteger)index
       sourceRect:rectFrom(sourceRect)
+      thumbnails:thumbnails
+      viewerMenu:viewerMenu
+      onMenuSelect:^(NSString *item, NSInteger current, NSString *uri) {
+        [weakSelf emitOnViewerMenuSelect:@{@"id" : identifier, @"index" : @(current), @"item" : item, @"uri" : uri}];
+      }
       onIndexChange:^(NSInteger current) {
         [weakSelf emitOnIndexChange:@{@"id" : identifier, @"index" : @(current)}];
       }
@@ -89,6 +100,11 @@ static CGRect rectFrom(id<NSObject> value)
       }
       resolve:resolve
       reject:rejecter(reject)];
+}
+
+- (void)addGalleryFiles:(NSString *)identifier files:(NSArray *)files
+{
+  [_impl addGalleryFilesWithId:identifier files:files];
 }
 
 - (void)setGalleryFile:(NSString *)identifier index:(double)index uri:(NSString *)uri
@@ -153,9 +169,49 @@ static CGRect rectFrom(id<NSObject> value)
   [_impl shareWithUri:uri resolve:resolve reject:rejecter(reject)];
 }
 
-- (void)hasClipboardContent:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+- (void)save:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
-  [_impl hasClipboardContentWithResolve:resolve reject:rejecter(reject)];
+  [_impl saveWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)copy:(NSString *)uri resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl copyWithUri:uri resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)unzip:(NSString *)uri
+     password:(NSString *)password
+      resolve:(RCTPromiseResolveBlock)resolve
+       reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl unzipWithUri:uri password:password resolve:resolve reject:rejecter(reject)];
+}
+
+- (void)askPassword:(NSString *)title
+            message:(NSString *)message
+            confirm:(NSString *)confirm
+             cancel:(NSString *)cancel
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl askPasswordWithTitle:title
+                      message:message
+                      confirm:confirm
+                       cancel:cancel
+                      resolve:resolve
+                       reject:rejecter(reject)];
+}
+
+- (void)showToast:(NSString *)message
+{
+  [_impl showToast:message];
+}
+
+- (void)hasClipboardContent:(BOOL)onlyNew
+                    resolve:(RCTPromiseResolveBlock)resolve
+                     reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl hasClipboardContentOnlyNew:onlyNew resolve:resolve reject:rejecter(reject)];
 }
 
 - (void)readClipboard:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

@@ -26,6 +26,11 @@ import QuickviewInterface
       }
       item = PreviewItem(url: file, title: nil)
       attach()
+      DamagedFile.check(file) { [weak self] in
+        guard self?.item?.previewItemURL == file else { return }
+        Toast.show(DamagedFile.message)
+        self?.onError?(QuickviewError.Code.io.rawValue, DamagedFile.message)
+      }
     } catch {
       let error = error as? QuickviewError ?? QuickviewError(.io, error.localizedDescription)
       onError?(error.code.rawValue, error.message)

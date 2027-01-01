@@ -12,7 +12,7 @@ import { useTheme } from './theme';
 
 const VISIBLE_MS = 6000;
 
-/** Slides in when the app opens and something has been copied. */
+/** Slides in once for everything that is copied. */
 export function ClipboardCard({ onPreview }: { onPreview: () => void }) {
   const theme = useTheme();
   const [visible, setVisible] = useState(false);
@@ -20,7 +20,7 @@ export function ClipboardCard({ onPreview }: { onPreview: () => void }) {
 
   useEffect(() => {
     const check = async () => {
-      if (await QuickView.hasClipboardContent()) {
+      if (await QuickView.hasClipboardContent({ onlyNew: true })) {
         setVisible(true);
       }
     };

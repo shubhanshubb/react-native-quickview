@@ -1,6 +1,6 @@
 {
   "name": "react-native-quickview",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Native file previews for React Native: QuickLook on iOS, in-app viewers on Android",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -23,6 +23,7 @@
     "react-native.config.js",
     "!ios/build",
     "!android/build",
+    "!android/src/test",
     "!android/gradle",
     "!android/gradlew",
     "!android/gradlew.bat",
@@ -30,7 +31,8 @@
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
-    "!**/.*"
+    "!**/.*",
+    "!**/*.map"
   ],
   "scripts": {
     "example": "yarn workspace react-native-quickview-example",
@@ -51,6 +53,10 @@
   },
   "author": "Shubhanshu Barnwal <connect@shubhanshubb.dev> (https://shubhanshubb.dev)",
   "license": "MIT",
+  "funding": {
+    "type": "individual",
+    "url": "https://buymeacoffee.com/shubhanshubb"
+  },
   "bugs": {
     "url": "https://github.com/shubhanshubb/react-native-quickview/issues"
   },
@@ -95,7 +101,8 @@
       [
         "module",
         {
-          "esm": true
+          "esm": true,
+          "sourceMaps": false
         }
       ],
       [
@@ -122,6 +129,15 @@
       "components": {
         "QuickviewEmbedView": {
           "className": "QuickviewEmbedView"
+        },
+        "QuickviewGridView": {
+          "className": "QuickviewGridView"
+        },
+        "QuickviewMenuView": {
+          "className": "QuickviewMenuView"
+        },
+        "QuickviewPasteView": {
+          "className": "QuickviewPasteView"
         }
       }
     }

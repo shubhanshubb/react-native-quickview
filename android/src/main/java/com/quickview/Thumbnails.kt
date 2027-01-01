@@ -17,21 +17,35 @@ object Thumbnails {
   fun create(file: File, cacheRoot: File, width: Int, height: Int): File {
     // The date and size make an edited file get a new thumbnail.
     val key = Downloader.sha256("${file.path}|${file.lastModified()}|${file.length()}|$width|$height")
-    val output = File(File(cacheRoot, "thumbnails"), "$key.png")
-    if (output.isFile) return output
+    return cached(key, cacheRoot, file.name) { render(file, width, height) }
+  }
+
+  /** Reads only the parts of the video that it needs, if the server allows it. */
+  fun createForRemoteVideo(url: String, cacheRoot: File, width: Int, height: Int): File =
+    cached(Downloader.sha256("$url|$width|$height"), cacheRoot, url) {
+      fit(videoFrame(url, width, height) { setDataSource(url, emptyMap()) }, width, height)
+    }
+
+  private fun cached(key: String, cacheRoot: File, name: String, render: () -> Bitmap): File {
+    val folder = File(cacheRoot, "thumbnails")
+    listOf("jpg", "png").map { File(folder, "$key.$it") }.firstOrNull { it.isFile }?.let { return it }
 
     val bitmap = try {
-      render(file, width, height)
+      render()
     } catch (error: QuickviewException) {
       throw error
     } catch (error: Exception) {
-      throw QuickviewException(QuickviewException.IO, "Can't read ${file.name}: ${error.message}")
+      throw QuickviewException(QuickviewException.IO, "Can't read $name: ${error.message}")
     }
-    output.parentFile?.mkdirs()
+    // Photos and videos are far smaller as JPEG, which has no transparency.
+    val isOpaque = !bitmap.hasAlpha()
+    val format = if (isOpaque) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG
+    val output = File(folder, if (isOpaque) "$key.jpg" else "$key.png")
+    folder.mkdirs()
     // Written under another name first, so a half-written file is never used.
     val partial = File(output.path + "-${System.nanoTime()}")
     try {
-      partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      partial.outputStream().use { bitmap.compress(format, 85, it) }
       if (!partial.renameTo(output)) {
         throw QuickviewException(QuickviewException.IO, "Could not save the thumbnail.")
       }
@@ -48,7 +62,8 @@ object Thumbnails {
         // Decode a little larger, then scale down smoothly.
         fit(Images.bitmap(file, maxOf(width, height) * 2), width, height)
       file.extension.equals("pdf", ignoreCase = true) -> pdf(file, width, height)
-      mimeType.startsWith("video/") -> fit(videoFrame(file), width, height)
+      mimeType.startsWith("video/") -> 
+        fit(videoFrame(file.name, width, height) { setDataSource(file.path) }, width, height)
       else -> throw QuickviewException(
         QuickviewException.UNSUPPORTED, "No thumbnail for ${file.name}"
       )
@@ -71,15 +86,28 @@ object Thumbnails {
       }
     }
 
-  private fun videoFrame(file: File): Bitmap {
+  private fun videoFrame(
+    name: String, width: Int, height: Int, setSource: MediaMetadataRetriever.() -> Unit
+  ): Bitmap {
     val retriever = MediaMetadataRetriever()
     try {
-      retriever.setDataSource(file.path)
-      return retriever.getFrameAtTime(-1)
-        ?: throw QuickviewException(QuickviewException.UNSUPPORTED, "No thumbnail for ${file.name}")
+      retriever.setSource()
+      val frame = smallFrame(retriever, width, height) ?: retriever.getFrameAtTime(-1)
+        ?: throw QuickviewException(QuickviewException.UNSUPPORTED, "No thumbnail for $name")
+      return frame.apply { setHasAlpha(false) }
     } finally {
       retriever.release()
     }
+  }
+
+  /** A full frame of a 4K video takes over 30 MB. Null if it isn't larger than needed. */
+  private fun smallFrame(retriever: MediaMetadataRetriever, width: Int, height: Int): Bitmap? {
+    if (Build.VERSION.SDK_INT < 27) return null
+    val sides = listOf(
+      MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+    ).map { retriever.extractMetadata(it)?.toIntOrNull() ?: return null }
+    if (sides.max() <= maxOf(width, height)) return null
+    return retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
   }
 
   private fun fit(bitmap: Bitmap, width: Int, height: Int): Bitmap {

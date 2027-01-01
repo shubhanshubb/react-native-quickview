@@ -5,6 +5,23 @@ enum Clipboard {
   /// Only counts the items. Reading them is what makes iOS ask for permission.
   static var hasContent: Bool { UIPasteboard.general.numberOfItems > 0 }
 
+  /// True for a photo or file, and false for text and links. Text may come with
+  /// a picture of itself, from a spreadsheet for example. Doesn't read it either.
+  static var hasFile: Bool {
+    let types = UIPasteboard.general.types
+    return plainText.isDisjoint(with: types) && fileType(in: types) != nil
+  }
+
+  private static let seenKey = "react-native-quickview.clipboard"
+
+  /// True once for everything that is copied. Doesn't read it either.
+  static func hasNewContent() -> Bool {
+    let count = UIPasteboard.general.changeCount
+    guard hasContent, UserDefaults.standard.object(forKey: seenKey) as? Int != count else { return false }
+    UserDefaults.standard.set(count, forKey: seenKey)
+    return true
+  }
+
   /// Returns a web link as it is. Anything else is copied into our cache and
   /// returned as a file:// URI.
   ///
@@ -45,6 +62,17 @@ enum Clipboard {
     UTType.plainText.identifier, UTType.utf8PlainText.identifier, UTType.utf16PlainText.identifier,
     UTType.utf16ExternalPlainText.identifier,
   ]
+
+  /// Apps that read files get the file, and others get the image or text in it.
+  static func write(_ file: URL) throws {
+    guard let provider = NSItemProvider(contentsOf: file) else {
+      throw QuickviewError(.io, "Could not read \(file.lastPathComponent)")
+    }
+    provider.suggestedName = file.deletingPathExtension().lastPathComponent
+    UIPasteboard.general.itemProviders = [provider]
+    // The user knows about this one.
+    UserDefaults.standard.set(UIPasteboard.general.changeCount, forKey: seenKey)
+  }
 
   /// The type to save as a file, or nil if this is ordinary copied text or a link.
   private static func fileType(in identifiers: [String]) -> String? {

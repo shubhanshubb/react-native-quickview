@@ -8,6 +8,7 @@ type Emitter = { emit: (event: unknown) => void; count: () => number };
 const native = jest.mocked(Native);
 const progressEvents = Native.onDownloadProgress as unknown as Emitter;
 const indexEvents = Native.onIndexChange as unknown as Emitter;
+const menuEvents = Native.onViewerMenuSelect as unknown as Emitter;
 const closeEvents = Native.onClose as unknown as Emitter;
 
 const REMOTE = 'https://example.com/a.pdf';
@@ -116,6 +117,57 @@ describe('open', () => {
       );
     const idOfGallery = () => native.openGallery.mock.calls[0]![0];
 
+    it('passes on what is chosen in the viewer, and waits if it closes', async () => {
+      const calls: string[] = [];
+      const before = menuEvents.count();
+      await QuickView.openGallery({
+        files: [{ uri: '/a.png' }, { uri: '/b.png' }],
+        menuPlacement: 'footer',
+        menuItems: [
+          { id: 'edit', title: 'Edit' },
+          { id: 'comment', title: 'Comment', closesViewer: true },
+        ],
+        onMenuItemPress: (item, file, index) =>
+          calls.push(`${item} ${file.uri} ${index}`),
+        onClose: () => calls.push('closed'),
+      });
+      const [id, , , , thumbnails, menu] = native.openGallery.mock.calls[0]!;
+      expect(thumbnails).toBe(true);
+      expect(menu).toMatchObject({ footer: true });
+      const select = (item: string) =>
+        menuEvents.emit({ id, index: 1, item, uri: 'file:///b.png' });
+      menuEvents.emit({ id: 'other', index: 0, item: 'edit', uri: '' });
+      select('edit');
+      select('comment');
+      expect(calls).toEqual(['edit /b.png 1']);
+      closeEvents.emit({ id });
+      expect(calls).toEqual(['edit /b.png 1', 'closed', 'comment /b.png 1']);
+      expect(menuEvents.count()).toBe(before);
+    });
+
+    it('keeps no listeners of files opened in another app', async () => {
+      await QuickView.open({ uri: '/a.docx' });
+      const before = closeEvents.count();
+      await QuickView.open({ uri: '/b.docx' });
+      expect(closeEvents.count()).toBe(before);
+    });
+
+    it('saves the file that is showing', async () => {
+      native.save.mockResolvedValue(true);
+      const onMenuActionComplete = jest.fn();
+      await QuickView.open({ uri: '/a.png', onMenuActionComplete });
+      const { id } = native.preview.mock.calls[0]![0] as { id: string };
+      menuEvents.emit({
+        id,
+        index: 0,
+        item: 'quickview:save',
+        uri: 'file:///a.png',
+      });
+      await flush();
+      expect(native.save).toHaveBeenCalledWith('file:///a.png');
+      expect(onMenuActionComplete).toHaveBeenCalledWith('save');
+    });
+
     it('opens with the first file, and downloads only the ones next to it', async () => {
       await QuickView.openGallery({
         files: ['a', 'b', 'c', 'd', 'e'].map((n) => remote(`${n}.pdf`)),
@@ -127,7 +179,9 @@ describe('open', () => {
           expect.objectContaining({ uri: 'file:///cache/b.pdf' }),
         ]),
         1,
-        null
+        null,
+        true,
+        expect.objectContaining({ footer: false })
       );
       await flush();
       expect(urls().sort()).toEqual([
@@ -141,6 +195,33 @@ describe('open', () => {
         'file:///cache/c.pdf'
       );
       closeEvents.emit({ id: idOfGallery() });
+    });
+
+    it('asks for more files near the end, until there are none', async () => {
+      const pages = [[remote('c.pdf'), remote('d.pdf')], []];
+      const onEndReached = jest.fn(async () => pages.shift() ?? []);
+      await QuickView.openGallery({
+        files: [remote('a.pdf'), remote('b.pdf')],
+        onEndReached,
+      });
+      await flush();
+      const id = idOfGallery();
+      expect(native.addGalleryFiles).toHaveBeenCalledTimes(1);
+      expect(native.addGalleryFiles).toHaveBeenCalledWith(id, [
+        expect.objectContaining({ uri: 'https://example.com/c.pdf' }),
+        expect.objectContaining({ uri: 'https://example.com/d.pdf' }),
+      ]);
+      expect(onEndReached).toHaveBeenCalledTimes(2);
+
+      indexEvents.emit({ id, index: 2 });
+      await flush();
+      expect(onEndReached).toHaveBeenCalledTimes(2);
+      expect(native.setGalleryFile).toHaveBeenCalledWith(
+        id,
+        3,
+        'file:///cache/d.pdf'
+      );
+      closeEvents.emit({ id });
     });
 
     it('reports a failed file, and tries it again on the next visit', async () => {
@@ -247,11 +328,12 @@ describe('open', () => {
   });
 
   it('drops the close listener when the preview fails', async () => {
+    const before = closeEvents.count();
     native.preview.mockRejectedValue({ code: 'E_BUSY', message: 'busy' });
     await expect(
       QuickView.open({ uri: LOCAL, onClose: jest.fn() })
     ).rejects.toMatchObject({ code: 'E_BUSY' });
-    expect(closeEvents.count()).toBe(0);
+    expect(closeEvents.count()).toBe(before);
   });
 });
 

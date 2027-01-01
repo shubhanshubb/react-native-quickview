@@ -2,6 +2,7 @@ package com.quickview.viewer
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Animatable
 import android.os.Handler
@@ -13,7 +14,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.quickview.Images
@@ -28,13 +31,15 @@ class FileView(
   context: Context,
   private val file: File,
   kind: ViewerKind,
-  private val colors: ViewerColors,
+  private var colors: ViewerColors,
   private val listener: Listener,
   title: String = file.name,
   autoPlay: Boolean = false,
   onRotate: (() -> Unit)? = null
 ) : FrameLayout(context) {
   interface Listener {
+    /** Ask for it, and call `answer`. Null shows the message without a password. */
+    fun onPassword(wrong: Boolean, answer: (String?) -> Unit) = answer(null)
     fun onTap() = Unit
     fun onLoad() = Unit
     fun onPage(page: Int, count: Int) = Unit
@@ -61,7 +66,11 @@ class FileView(
   private var scroller: View? = null
   private var pdf: PdfView? = null
   private var media: MediaView? = null
-  private var svg: SvgView? = null
+  private var web: StaticWebView? = null
+  @Volatile private var document: DocxReader? = null
+
+  /** Everything drawn in the ink color. */
+  private val inked = ArrayList<TextView>()
 
   init {
     setBackgroundColor(colors.background)
@@ -71,6 +80,7 @@ class FileView(
       ViewerKind.TEXT -> createText()
       ViewerKind.MEDIA -> createMedia(autoPlay, onRotate)
       ViewerKind.SVG -> createSvg(title)
+      ViewerKind.DOC -> createDocument(title)
     }
     addView(content, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     setInsets(0, 0)
@@ -79,6 +89,13 @@ class FileView(
   /** Space that bars cover. The content scrolls under it. */
   fun setInsets(top: Int, bottom: Int) = padContent(top, bottom)
 
+  /** For a switch between light and dark, without loading the file again. */
+  fun recolor(next: ViewerColors) {
+    colors = next
+    setBackgroundColor(next.background)
+    inked.forEach { it.setTextColor(next.ink) }
+  }
+
   fun pause() {
     media?.pause()
   }
@@ -86,10 +103,14 @@ class FileView(
   fun release() {
     if (released) return
     released = true
-    if (worker.isInitialized()) worker.value.shutdownNow()
+    // After the work before it, which may still be opening the document.
+    if (worker.isInitialized()) worker.value.run {
+      execute { document?.close() }
+      shutdown()
+    }
     pdf?.release()
     media?.release()
-    svg?.destroy()
+    web?.destroy()
   }
 
   private fun createImage(title: String): View {
@@ -106,8 +127,12 @@ class FileView(
 
   private fun createPdf(): View {
     var loaded = false
-    val view = PdfView(
+    lateinit var view: PdfView
+    view = PdfView(
       context,
+      onLocked = { wrong ->
+        askForPassword(wrong) { view.load(file, it) }
+      },
       onPage = { page, count ->
         pageText = if (count > 1) context.getString(R.string.quickview_page, page, count) else ""
         listener.onPage(page, count)
@@ -142,22 +167,37 @@ class FileView(
   }
 
   private fun createSvg(title: String): View {
-    val view = try {
-      SvgView(context, onTap = listener::onTap)
-    } catch (error: RuntimeException) {
-      // The web engine can be missing, or in the middle of an update.
-      main.post { showError(R.string.quickview_failed) }
-      return FrameLayout(context)
-    }
-    svg = view
+    val view = webView { SvgView(context, listener::onTap) } ?: return FrameLayout(context)
     view.contentDescription = title
     zoomed = { view.isZoomed }
-    load({ Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }, view::show)
+    load({ Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }, show = view::show)
     return view
+  }
+
+  private fun createDocument(title: String): View {
+    val view = webView { DocView(context, listener::onTap) { document?.open(it) } } ?: return FrameLayout(context)
+    view.contentDescription = title
+    scroller = view
+    zoomed = { view.isZoomed }
+    padContent = view::setInsets
+    load({ DocxReader(file).also { document = it }.read() }, R.string.quickview_doc_failed) {
+      val note = if (it.truncated) "<p><i>${context.getString(R.string.quickview_document_truncated)}</i></p>" else ""
+      view.show(it.body + note)
+    }
+    return view
+  }
+
+  /** The web engine can be missing, or in the middle of an update. */
+  private fun <T : StaticWebView> webView(create: () -> T): T? = try {
+    create().also { web = it }
+  } catch (error: RuntimeException) {
+    main.post { showError(R.string.quickview_failed) }
+    null
   }
 
   private fun createText(): View {
     val text = TextView(context).apply {
+      inked += this
       setTextColor(colors.ink)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
       typeface = Typeface.MONOSPACE
@@ -181,7 +221,7 @@ class FileView(
     return scroll
   }
 
-  private fun <T> load(work: () -> T, show: (T) -> Unit) = worker.value.execute {
+  private fun <T> load(work: () -> T, failed: Int = R.string.quickview_failed, show: (T) -> Unit) = worker.value.execute {
     // OutOfMemoryError is an Error, and can happen with a huge image.
     val result = try {
       Result.success(work())
@@ -192,12 +232,41 @@ class FileView(
     }
     main.post {
       if (released) return@post
-      result.fold({ show(it); listener.onLoad() }, { showError(R.string.quickview_failed) })
+      result.fold({ show(it); listener.onLoad() }, { showError(failed) })
+    }
+  }
+
+  /** After a cancel, a button lets the user try again. */
+  private fun askForPassword(wrong: Boolean, open: (String) -> Unit): Unit = listener.onPassword(wrong) { password ->
+    when {
+      released -> Unit
+      password != null -> open(password)
+      else -> {
+        val box = LinearLayout(context).apply {
+          orientation = LinearLayout.VERTICAL
+          gravity = Gravity.CENTER_HORIZONTAL
+          addView(messageLabel(context, R.string.quickview_password, colors.ink).also { inked += it })
+        }
+        box.addView(Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+          setText(R.string.quickview_password_enter)
+          inked += this
+          setTextColor(colors.ink)
+          isAllCaps = false
+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+          paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+          setOnClickListener {
+            removeView(box)
+            askForPassword(false, open)
+          }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        listener.onError(context.getString(R.string.quickview_password))
+      }
     }
   }
 
   private fun showError(message: Int) {
-    addView(messageLabel(context, message, colors.ink), LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+    addView(messageLabel(context, message, colors.ink).also { inked += it }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
     listener.onError(context.getString(message))
   }
 

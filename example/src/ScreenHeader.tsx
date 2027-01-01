@@ -6,14 +6,22 @@ import {
   Text,
   View,
 } from 'react-native';
+import { QuickViewMenu, type MenuItem } from 'react-native-quickview';
 import { useTheme } from './theme';
 
 export function ScreenHeader({
   title,
   onBack,
+  action,
 }: {
   title: string;
   onBack: () => void;
+  /** A button with a menu. */
+  action?: {
+    title: string;
+    items: MenuItem[];
+    onSelect: (id: string) => void;
+  };
 }) {
   const theme = useTheme();
   return (
@@ -32,7 +40,20 @@ export function ScreenHeader({
       >
         {title}
       </Text>
-      <View style={styles.side} />
+      {action ? (
+        <QuickViewMenu
+          openOn="press"
+          menuItems={action.items}
+          onMenuItemPress={action.onSelect}
+          style={styles.side}
+        >
+          <Text style={[styles.back, { color: theme.accent }]}>
+            {action.title}
+          </Text>
+        </QuickViewMenu>
+      ) : (
+        <View style={styles.side} />
+      )}
     </View>
   );
 }

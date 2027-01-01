@@ -18,7 +18,7 @@ Pod::Spec.new do |s|
 
   s.resource_bundles = { "QuickviewPrivacy" => ["ios/swift/PrivacyInfo.xcprivacy"] }
 
-  s.frameworks = "PhotosUI", "QuickLook", "QuickLookThumbnailing", "SafariServices", "UIKit", "UniformTypeIdentifiers"
+  s.frameworks = "Photos", "PhotosUI", "QuickLook", "QuickLookThumbnailing", "SafariServices", "UIKit", "UniformTypeIdentifiers"
   s.swift_version = "5.0"
 
   install_modules_dependencies(s)
